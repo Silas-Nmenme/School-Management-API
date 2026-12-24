@@ -10,15 +10,18 @@ const saltRounds = 10;
 const uuid = require("uuid").v4;
 const token = uuid(); // Generate a unique token for the student
 const { getEmailService } = require("../emails/service.js");
+const { tenantFilter } = require("../middlewares/tenant");
 
 const generateStudentId = () => {
     return 'STU' + Date.now() + Math.floor(Math.random() * 1000);
 };
 
 const addStudent = async (req, res) => {
-    const { FirstName, LastName, email, age, phone, password, confirmpassword } = req.body;
+    const { Firstname, Lastname, FirstName, LastName, email, age, phone, password, confirmpassword } = req.body;
+    const resolvedFirstname = Firstname || FirstName;
+    const resolvedLastname = Lastname || LastName;
     // Validate required fields
-    if (!FirstName || !LastName || !email || !age || !phone || !password || !confirmpassword) {
+    if (!resolvedFirstname || !resolvedLastname || !email || !age || !phone || !password) {
         return res.status(400).json({ message: "All fields are required" });
     }
        const parsedAge = Number(age);
@@ -29,13 +32,13 @@ const addStudent = async (req, res) => {
             return res.status(400).json({ message: "Password must be at least 6 characters long" });
         }
         // Check if the student already exists
-        const existingStudent = await Student.findOne({ email });
+        const existingStudent = await Student.findOne(tenantFilter(req, { email }));
         if (existingStudent) {
             return res.status(400).json({ message: "Student already exists" });
         }
 
         // Validate password match
-        if (password !== confirmpassword) {
+        if (confirmpassword && password !== confirmpassword) {
             return res.status(400).json({ message: "Passwords do not match" });
         }
 
@@ -46,14 +49,14 @@ const addStudent = async (req, res) => {
 
         // Create a new student
          const newStudent = new Student({
+        tenant: req.tenantId,
         studentId,
-        FirstName,
-        LastName,
+        Firstname: resolvedFirstname,
+        Lastname: resolvedLastname,
         email,
         age: parsedAge,
         phone,
         password: hashedPassword,
-        confirmpassword: hashedPassword,
         token: token
     });
 
@@ -100,14 +103,14 @@ const editStudent = async (req, res) => {
     const { Firstname, Lastname, email, age, phone } = req.body || {};
     const adminId = req.student.id;
     try {
-        const admin = await Admin.findById(adminId);
+        const admin = await Admin.findOne(tenantFilter(req, { _id: adminId }));
         if (!admin) {
             return res.status(403).json({ message: "Admin not found" });
         }
-        if (admin.role !== 'admin') {
+        if (admin.role !== 'admin' && admin.role !== 'superadmin') {
             return res.status(403).json({ message: "Only admins can edit student" });
         }
-        const student = await Student.findById(id);
+        const student = await Student.findOne(tenantFilter(req, { _id: id }));
         if (!student) {
             return res.status(404).json({ message: "Student not found" });
         }
@@ -141,11 +144,11 @@ const deleteStudent = async (req, res) => {
     const { id } = req.params;
     const adminId = req.student.id;
     try {
-        const admin = await Admin.findById(adminId);
+        const admin = await Admin.findOne(tenantFilter(req, { _id: adminId }));
         if (!admin || (admin.role !== 'admin' && admin.role !== 'superadmin')) {
             return res.status(403).json({ message: "Only admin can delete student" });
         }
-        const deletedStudent = await Student.findByIdAndDelete(id);
+        const deletedStudent = await Student.findOneAndDelete(tenantFilter(req, { _id: id }));
         if (!deletedStudent) {
             return res.status(404).json({ message: "Student not found" });
         }
@@ -174,7 +177,7 @@ const deleteStudent = async (req, res) => {
 // Get all students
 const getAllStudents = async (_req, res) => {
     try {
-        const students = await Student.find();
+        const students = await Student.find(tenantFilter(req));
         return res.status(200).json({ students});
     } catch (error) {
         console.error("Error fetching students:", error);
@@ -192,12 +195,13 @@ const addStaff = async (req, res) => {
     if (password.length < 6) {
         return res.status(400).json({ message: "Password must be at least 6 characters long" });
     }
-    const existingStaff = await Staff.findOne({ email });
+    const existingStaff = await Staff.findOne(tenantFilter(req, { email }));
     if (existingStaff) {
         return res.status(400).json({ message: "Staff member already exists" });
     }
     const hashedPassword = await bcrypt.hash(password, saltRounds);
     const newStaff = new Staff({
+        tenant: req.tenantId,
         firstName,
         lastName,
         email,
@@ -248,7 +252,7 @@ const editStaff = async (req, res) => {
     const { staffId } = req.params;
     const updates = req.body;
     try {
-        const staff = await Staff.findByIdAndUpdate(staffId, updates, { new: true });
+        const staff = await Staff.findOneAndUpdate(tenantFilter(req, { _id: staffId }), updates, { new: true });
         if (!staff) {
             return res.status(404).json({ message: "Staff member not found" });
         }
@@ -281,7 +285,7 @@ const editStaff = async (req, res) => {
 const deleteStaff = async (req, res) => {
     const { staffId } = req.params;
     try {
-        const deletedStaff = await Staff.findByIdAndDelete(staffId);
+        const deletedStaff = await Staff.findOneAndDelete(tenantFilter(req, { _id: staffId }));
         if (!deletedStaff) {
             return res.status(404).json({ message: "Staff member not found" });
         }
@@ -316,7 +320,7 @@ const deleteStaff = async (req, res) => {
 
 const getAllStaff = async (req, res) => {
     try {
-        const staff = await Staff.find();
+        const staff = await Staff.find(tenantFilter(req));
         res.status(200).json({ staff });
     } catch (error) {
         console.error("Error fetching staff:", error);
@@ -337,11 +341,12 @@ const addCourse = async (req, res) => {
             message: "All required fields must be provided, including instructor, instructorModel, startTime, endTime, and days."
         });
     }
-    const existingCourse = await Course.findOne({ courseId });
+    const existingCourse = await Course.findOne(tenantFilter(req, { courseId }));
     if (existingCourse) {
         return res.status(400).json({ message: "Course already exists" });
     }
     const newCourse = new Course({
+        tenant: req.tenantId,
         courseId,
         name,
         description,
@@ -393,7 +398,7 @@ const editCourse = async (req, res) => {
     const { courseId } = req.params;
     const updates = req.body;
     try {
-        const course = await Course.findByIdAndUpdate(courseId, updates, { new: true });
+        const course = await Course.findOneAndUpdate(tenantFilter(req, { _id: courseId }), updates, { new: true });
         if (!course) {
             return res.status(404).json({ message: "Course not found" });
         }
@@ -426,7 +431,7 @@ const editCourse = async (req, res) => {
 const deleteCourse = async (req, res) => {
     const { courseId } = req.params;
     try {
-        const deletedCourse = await Course.findByIdAndDelete(courseId);
+        const deletedCourse = await Course.findOneAndDelete(tenantFilter(req, { _id: courseId }));
         if (!deletedCourse) {
             return res.status(404).json({ message: "Course not found" });
         }
@@ -456,7 +461,7 @@ const deleteCourse = async (req, res) => {
 
 const getAllCourses = async (req, res) => {
     try {
-        const courses = await Course.find().populate({
+        const courses = await Course.find(tenantFilter(req)).populate({
             path: 'instructor',
             select: 'firstName lastName email'
         });
@@ -483,11 +488,13 @@ const getAllCourses = async (req, res) => {
 // Reports Functions
 const generateStudentReport = async (req, res) => {
     try {
-        const totalStudents = await Student.countDocuments();
+        const studentFilter = tenantFilter(req);
+        const totalStudents = await Student.countDocuments(studentFilter);
         const studentsByAge = await Student.aggregate([
+            { $match: studentFilter },
             { $group: { _id: "$age", count: { $sum: 1 } } }
         ]);
-        const recentRegistrations = await Student.find().sort({ createdAt: -1 }).limit(10);
+        const recentRegistrations = await Student.find(studentFilter).sort({ createdAt: -1 }).limit(10);
         res.status(200).json({
             totalStudents,
             studentsByAge,
@@ -501,9 +508,11 @@ const generateStudentReport = async (req, res) => {
 
 const generateCourseAnalytics = async (req, res) => {
     try {
-        const totalCourses = await Course.countDocuments();
-        const activeCourses = await Course.countDocuments({ isActive: true });
+        const courseFilter = tenantFilter(req);
+        const totalCourses = await Course.countDocuments(courseFilter);
+        const activeCourses = await Course.countDocuments(tenantFilter(req, { isActive: true }));
         const coursesWithEnrollment = await Course.aggregate([
+            { $match: courseFilter },
             { $project: { name: 1, studentCount: { $size: "$students" } } }
         ]);
         res.status(200).json({
@@ -520,9 +529,9 @@ const generateCourseAnalytics = async (req, res) => {
 // Settings Functions
 const getSettings = async (req, res) => {
     try {
-        let settings = await Settings.findOne();
+        let settings = await Settings.findOne(tenantFilter(req));
         if (!settings) {
-            settings = new Settings();
+            settings = new Settings({ tenant: req.tenantId });
             await settings.save();
         }
         res.status(200).json({ settings });
@@ -535,9 +544,9 @@ const getSettings = async (req, res) => {
 const updateSettings = async (req, res) => {
     const updates = req.body;
     try {
-        let settings = await Settings.findOne();
+        let settings = await Settings.findOne(tenantFilter(req));
         if (!settings) {
-            settings = new Settings();
+            settings = new Settings({ tenant: req.tenantId });
         }
         Object.assign(settings, updates);
         await settings.save();
@@ -562,12 +571,12 @@ const updateSettings = async (req, res) => {
 // Dashboard Overview
 const getDashboardOverview = async (req, res) => {
     try {
-        const totalStudents = await Student.countDocuments();
-        const activeCourses = await Course.countDocuments({ isActive: true });
-        const staffMembers = await Staff.countDocuments();
-        const pendingApplications = await Application.countDocuments({ status: 'Pending' });
-        const totalApplications = await Application.countDocuments();
-        const recentApplications = await Application.find().sort({ submissionDate: -1 }).limit(5);
+        const totalStudents = await Student.countDocuments(tenantFilter(req));
+        const activeCourses = await Course.countDocuments(tenantFilter(req, { isActive: true }));
+        const staffMembers = await Staff.countDocuments(tenantFilter(req));
+        const pendingApplications = await Application.countDocuments(tenantFilter(req, { status: 'Pending' }));
+        const totalApplications = await Application.countDocuments(tenantFilter(req));
+        const recentApplications = await Application.find(tenantFilter(req)).sort({ submissionDate: -1 }).limit(5);
         const systemUptime = 98; // This would typically be calculated from server metrics
         res.status(200).json({
             totalStudents,
@@ -587,7 +596,7 @@ const getDashboardOverview = async (req, res) => {
 // Application Management Functions
 const getAllApplications = async (req, res) => {
     try {
-        const applications = await Application.find().sort({ submissionDate: -1 });
+        const applications = await Application.find(tenantFilter(req)).sort({ submissionDate: -1 });
         res.status(200).json({
             message: "All applications fetched successfully",
             totalApplications: applications.length,
@@ -602,7 +611,7 @@ const getAllApplications = async (req, res) => {
 const getRecentApplications = async (req, res) => {
     try {
         const limit = req.query.limit ? parseInt(req.query.limit) : 10;
-        const applications = await Application.find()
+        const applications = await Application.find(tenantFilter(req))
             .sort({ submissionDate: -1 })
             .limit(limit);
         res.status(200).json({
@@ -619,7 +628,7 @@ const getRecentApplications = async (req, res) => {
 const getApplicationById = async (req, res) => {
     try {
         const { applicationId } = req.params;
-        const application = await Application.findById(applicationId);
+        const application = await Application.findOne(tenantFilter(req, { _id: applicationId }));
         if (!application) {
             return res.status(404).json({ message: "Application not found" });
         }
@@ -656,8 +665,8 @@ const updateApplicationStatus = async (req, res) => {
             return res.status(400).json({ message: "Remarks must be a string" });
         }
 
-        const application = await Application.findByIdAndUpdate(
-            applicationId,
+        const application = await Application.findOneAndUpdate(
+            tenantFilter(req, { _id: applicationId }),
             { status, remarks: remarks || '', reviewedAt: new Date() },
             { new: true }
         );
@@ -741,7 +750,7 @@ const getApplicationsByStatus = async (req, res) => {
             });
         }
 
-        const applications = await Application.find({ status }).sort({ submissionDate: -1 });
+        const applications = await Application.find(tenantFilter(req, { status })).sort({ submissionDate: -1 });
         res.status(200).json({
             message: `Applications with status '${status}' fetched successfully`,
             totalApplications: applications.length,
@@ -754,74 +763,23 @@ const getApplicationsByStatus = async (req, res) => {
 };
 
 // Admin Authentication Functions
-const adminRegister = async (req, res) => {
-    const { name, email, password, role } = req.body;
-    if (!name || !email || !password || !role) {
-        return res.status(400).json({ message: "All fields are required" });
-    }
-    if (password.length < 6) {
-        return res.status(400).json({ message: "Password must be at least 6 characters long" });
-    }
-    const existingAdmin = await Admin.findOne({ email });
-    if (existingAdmin) {
-        return res.status(400).json({ message: "Admin already exists" });
-    }
-    const hashedPassword = await bcrypt.hash(password, saltRounds);
-    const newAdmin = new Admin({
-        name,
-        email,
-        password: hashedPassword,
-        role
-    });
-    await newAdmin.save();
-
-    // Send admin promotion email
-    try {
-        const emailService = getEmailService();
-        emailService.sendAdminPromotionEmail(newAdmin).then(result => {
-            console.log(`✓ Admin promotion email sent`);
-        }).catch(emailError => {
-            console.error("✗ Error sending admin promotion email:", emailError.message || emailError);
-        });
-    } catch (emailInitError) {
-        console.error("Email service not available:", emailInitError.message);
-    }
-
-    // Send admin registration notification email
-    try {
-        const emailService = getEmailService();
-        emailService.sendEmail(
-            newAdmin.email,
-            'Admin Account Created',
-            `<h2>Welcome Administrator</h2>
-            <p>Your admin account has been created successfully.</p>
-            <p>Email: ${newAdmin.email}</p>`
-        ).then(result => {
-            console.log(`✓ Admin registration email sent`);
-        }).catch(emailError => {
-            console.error("✗ Error sending admin registration email:", emailError.message || emailError);
-        });
-    } catch (emailInitError) {
-        console.error("Email service not available:", emailInitError.message);
-    }
-
-    res.status(201).json({ message: "Admin registered successfully", adminId: newAdmin._id });
-};
-
 const adminLogin = async (req, res) => {
     const { email, password } = req.body;
     if (!email || !password) {
         return res.status(400).json({ message: "Email and password are required" });
     }
-    const admin = await Admin.findOne({ email });
+    const admin = await Admin.findOne(tenantFilter(req, { email }));
     if (!admin) {
         return res.status(404).json({ message: "Admin not found" });
+    }
+    if (!admin.isActive) {
+        return res.status(403).json({ message: "Admin account is inactive" });
     }
     const isPasswordValid = await bcrypt.compare(password, admin.password);
     if (!isPasswordValid) {
         return res.status(401).json({ message: "Invalid credentials" });
     }
-    const token = jwt.sign({ id: admin._id, email: admin.email, isAdmin: true }, process.env.JWT_SECRET, { expiresIn: '1h' });
+    const token = jwt.sign({ id: admin._id, email: admin.email, role: admin.role, tenantId: admin.tenant ? String(admin.tenant) : undefined, isAdmin: true }, process.env.JWT_SECRET, { expiresIn: '1h' });
 
     // Send login alert email
     try {
@@ -868,6 +826,5 @@ module.exports = {
     getApplicationById,
     updateApplicationStatus,
     getApplicationsByStatus,
-    adminRegister,
     adminLogin
 };

@@ -1,6 +1,11 @@
 const mongoose = require('mongoose');
 
 const applicationSchema = new mongoose.Schema({
+  tenant: {
+    type: mongoose.Schema.Types.ObjectId,
+    ref: 'Tenant',
+    index: true
+  },
   studentId: {
     type: String,
     trim: true,
@@ -22,7 +27,6 @@ const applicationSchema = new mongoose.Schema({
   email: {
     type: String,
     required: true,
-    unique: true,
     lowercase: true,
     trim: true,
     index: true
@@ -152,6 +156,7 @@ applicationSchema.index({ status: 1, submissionDate: -1 });
 
 // Student lookup optimization
 applicationSchema.index({ email: 1, studentId: 1 });
+applicationSchema.index({ tenant: 1, email: 1 }, { unique: true, sparse: true });
 
 
 const Application = mongoose.model('Application', applicationSchema);

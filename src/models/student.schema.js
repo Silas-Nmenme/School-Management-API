@@ -1,6 +1,11 @@
 const mongoose = require('mongoose');
 
 const studentSchema = new mongoose.Schema({
+  tenant: {
+    type: mongoose.Schema.Types.ObjectId,
+    ref: 'Tenant',
+    index: true
+  },
   Firstname: {
     type: String,
     required: true,
@@ -14,7 +19,6 @@ const studentSchema = new mongoose.Schema({
   email: {
     type: String,
     required: true,
-    unique: true,
     lowercase: true,
     trim: true
   },
@@ -26,7 +30,6 @@ const studentSchema = new mongoose.Schema({
   phone: {
     type: String,
     required: true,
-    unique: true,
     trim: true
   },
   password: {
@@ -34,25 +37,33 @@ const studentSchema = new mongoose.Schema({
     required: true,
     minlength: 6
   },
-  confirmpassword: {
-    type: String,
-    required: true,
-    minlength: 6
-  },
   studentId: {
     type: String,
     required: true,
-    unique: true
+    trim: true
   },
   isAdmin: {
     type: Boolean,
     default: false
   },
+  isActive: {
+    type: Boolean,
+    default: true
+  },
   token: {
     type: String
   },
-  otp: {
+  otpHash: {
     type: String
+  },
+  otpExpiresAt: {
+    type: Date
+  },
+  resetTokenHash: {
+    type: String
+  },
+  resetTokenExpiresAt: {
+    type: Date
   },
   otpverified: {
     type: Boolean,
@@ -122,6 +133,9 @@ const studentSchema = new mongoose.Schema({
     versionKey: false
 });
 
+studentSchema.index({ tenant: 1, email: 1 }, { unique: true, sparse: true });
+studentSchema.index({ tenant: 1, phone: 1 }, { unique: true, sparse: true });
+studentSchema.index({ tenant: 1, studentId: 1 }, { unique: true, sparse: true });
 
 const Student = mongoose.model('Student', studentSchema);
 module.exports = Student;

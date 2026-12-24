@@ -13,12 +13,14 @@ const {
 } = require('../controller/department.controller');
 
 const router = express.Router();
+const { isAuthenticated, requireRole } = require('../middlewares/isAuth');
+const adminOnly = [isAuthenticated, requireRole('admin', 'superadmin')];
 
 // POST /api/departments/seed - Seed initial departments (for setup)
-router.post('/seed', seedDepartments);
+router.post('/seed', ...adminOnly, seedDepartments);
 
 // POST /api/departments - Create a new department
-router.post('/', createDepartment);
+router.post('/', ...adminOnly, createDepartment);
 
 // GET /api/departments/search - Search departments
 router.get('/search', searchDepartments);
@@ -41,9 +43,9 @@ router.get('/', getAllDepartments);
 router.get('/:departmentId', getDepartmentById);
 
 // PUT /api/departments/:departmentId - Update department
-router.put('/:departmentId', updateDepartment);
+router.put('/:departmentId', ...adminOnly, updateDepartment);
 
 // DELETE /api/departments/:departmentId - Delete department
-router.delete('/:departmentId', deleteDepartment);
+router.delete('/:departmentId', ...adminOnly, deleteDepartment);
 
 module.exports = router;

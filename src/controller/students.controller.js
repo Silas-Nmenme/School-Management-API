@@ -2,11 +2,13 @@ const Student = require("../models/student.schema.js");
 const Course = require("../models/course.schema.js");
 const bcrypt = require("bcryptjs");
 const jwt = require("jsonwebtoken");
+const crypto = require("crypto");
 const saltRounds = 10;
 const uuid = require("uuid").v4;
 const token = uuid(); // Generate a unique token for the student
 const { parseUserAgent } = require("../utils/userAgentParser");
 const { getEmailService } = require("../emails/service.js");
+const { tenantFilter } = require("../middlewares/tenant");
 
 const generateStudentId = () => {
     return 'STU' + Date.now() + Math.floor(Math.random() * 1000);
@@ -31,7 +33,7 @@ const registerStudent = async (req, res) => {
             return res.status(400).json({ message: "Password must be at least 6 characters long" });
         }
         // Check if the student already exists
-        const existingStudent = await Student.findOne({ email });
+        const existingStudent = await Student.findOne(tenantFilter(req, { email }));
         if (existingStudent) {
             return res.status(400).json({ message: "Student already exists" });
         }
@@ -46,6 +48,7 @@ const registerStudent = async (req, res) => {
 
         // Create a new student using the provided studentId
          const newStudent = new Student({
+        tenant: req.tenantId,
         studentId,
         Firstname,
         Lastname,
@@ -53,7 +56,6 @@ const registerStudent = async (req, res) => {
         age: parsedAge,
         phone,
         password: hashedPassword,
-        confirmpassword: hashedPassword,
         token: token
     });
 
@@ -139,9 +141,12 @@ const loginStudent = async (req, res) => {
         }
 
         // Find if student exists
-        const student = await Student.findOne({ email });
+        const student = await Student.findOne(tenantFilter(req, { email }));
         if (!student) {
             return res.status(404).json({ message: "Student not found" });
+        }
+        if (student.isActive === false) {
+            return res.status(403).json({ message: "Student account is inactive" });
         }
 
         // Compare the provided password with the stored hashed password
@@ -152,6 +157,8 @@ const loginStudent = async (req, res) => {
         const payload = {
             email: student.email,
             id: student._id,
+            role: 'student',
+            tenantId: student.tenant ? String(student.tenant) : undefined,
         }
 
         // Generate a new token
@@ -218,39 +225,6 @@ const loginStudent = async (req, res) => {
     }
 };
 
-const makeAdmin = async (req, res) => {
-    const { studentId } = req.params;
-    try {
-        const student = await Student.findById(studentId);
-        if (!student) {
-            return res.status(404).json({ message: "Student not found" });
-        }
-        student.isAdmin = true; // Assuming you have an isAdmin field in your student schema
-        await student.save();
-
-        // Send admin promotion email (non-blocking)
-        try {
-            const emailService = getEmailService();
-            emailService.sendAdminPromotionEmail(student).then(result => {
-                if (result.success) {
-                    console.log(`✓ Admin promotion email sent to: ${student.email}`);
-                } else {
-                    console.error(`✗ Failed to send admin promotion email to ${student.email}:`, result.error);
-                }
-            }).catch(emailError => {
-                console.error("✗ Error sending admin promotion email:", emailError.message || emailError);
-            });
-        } catch (emailInitError) {
-            console.error("✗ Email service not available:", emailInitError.message);
-        }
-
-        return res.status(200).json({ message: "Student promoted to admin successfully", student });
-
-    } catch (error) {
-        return res.status(500).json({ message: "Internal server error", error });
-    }
-};
-
 const forgetPassword = async (req, res) => {
     const { email } = req.body;
     try {
@@ -260,7 +234,7 @@ const forgetPassword = async (req, res) => {
         }
 
         // Find the student by email
-        const student = await Student.findOne({ email });
+        const student = await Student.findOne(tenantFilter(req, { email }));
         if (!student) {
             return res.status(404).json({ message: "Student not found" });
         }
@@ -268,7 +242,11 @@ const forgetPassword = async (req, res) => {
         // Generate a 6 digit otp with math.random()
         const otp = Math.floor(100000 + Math.random() * 900000).toString();
 
-        student.otp = otp; // Assuming you have an otp field in your student schema
+        student.otpHash = crypto.createHash('sha256').update(otp).digest('hex');
+        student.otpExpiresAt = new Date(Date.now() + 10 * 60 * 1000);
+        student.resetTokenHash = undefined;
+        student.resetTokenExpiresAt = undefined;
+        student.otpverified = false;
         await student.save();
 
         // Log email configuration status
@@ -319,19 +297,34 @@ const forgetPassword = async (req, res) => {
     }
 }
 const verifyOtp = async (req, res) => {
-    const {otp} = req.body;
-    try{
-        const student = await Student.findOne({
-            otp: otp
-        });
+    const { otp, email } = req.body;
+    try {
+        if (!otp || !email) {
+            return res.status(400).json({ message: "Email and OTP are required" });
+        }
+        const student = await Student.findOne(tenantFilter(req, { email: email.toLowerCase().trim() }));
         if (!student) {
             return res.status(404).json({ message: "Invalid OTP" });
         }
-        student.otpverified = true; // Assuming you have an otpverified field in your student schema
+        if (!student.otpHash || !student.otpExpiresAt || student.otpExpiresAt.getTime() < Date.now()) {
+            return res.status(400).json({ message: "OTP has expired" });
+        }
+        const suppliedHash = crypto.createHash('sha256').update(String(otp)).digest('hex');
+        if (typeof student.otpHash !== 'string' ||
+            suppliedHash.length !== student.otpHash.length ||
+            !crypto.timingSafeEqual(Buffer.from(suppliedHash), Buffer.from(student.otpHash))) {
+            return res.status(400).json({ message: "Invalid OTP" });
+        }
+
+        const resetToken = crypto.randomBytes(32).toString('hex');
+        student.resetTokenHash = crypto.createHash('sha256').update(resetToken).digest('hex');
+        student.resetTokenExpiresAt = new Date(Date.now() + 10 * 60 * 1000);
+        student.otpHash = undefined;
+        student.otpExpiresAt = undefined;
+        student.otpverified = true;
         await student.save();
 
-        // OTP is valid, proceed with password reset
-        return res.status(200).json({ message: "OTP verified successfully", studentId: student._id });
+        return res.status(200).json({ message: "OTP verified successfully", studentId: student._id, resetToken });
     } catch (error) {
         console.error("Error verifying OTP:", error);
         return res.status(500).json({ message: "Internal server error" });
@@ -339,30 +332,41 @@ const verifyOtp = async (req, res) => {
 }
 
 const resetPassword = async (req, res) => {
-    const { confirmedPassword, newPassword } = req.body;
+    const { confirmedPassword, newPassword, resetToken } = req.body;
     const { studentId } = req.params;
     console.log(studentId)
     // Validate required fields
-    if (!studentId || !newPassword) {
+    if (!studentId || !newPassword || !resetToken) {
         return res.status(400).json({ message: "Student ID and new password are required" });
     }
     if (newPassword !== confirmedPassword) {
         return res.status(400).json({ message: "Passwords do not match" });
     }
+    if (newPassword.length < 8) {
+        return res.status(400).json({ message: "New password must be at least 8 characters long" });
+    }
 
     try {
         // Find the student by ID
-        const student = await Student.findById(studentId);
+        const student = await Student.findOne(tenantFilter(req, { _id: studentId }));
         if (!student) {
             return res.status(404).json({ message: "Student not found" });
         }
-        if (student.otpverified !== true) {
-            return res.status(400).json({ message: "OTP not verified" });
+        if (!student.resetTokenHash || !student.resetTokenExpiresAt || student.resetTokenExpiresAt.getTime() < Date.now()) {
+            return res.status(400).json({ message: "Reset session has expired" });
+        }
+        const suppliedResetHash = crypto.createHash('sha256').update(resetToken).digest('hex');
+        if (typeof student.resetTokenHash !== 'string' ||
+            suppliedResetHash.length !== student.resetTokenHash.length ||
+            !crypto.timingSafeEqual(Buffer.from(suppliedResetHash), Buffer.from(student.resetTokenHash))) {
+            return res.status(400).json({ message: "Invalid reset session" });
         }
         // Hash the new password
         const hashedPassword = await bcrypt.hash(newPassword, saltRounds);
         student.password = hashedPassword;
-        student.otpverified = false; // Reset OTP verification status
+        student.otpverified = false;
+        student.resetTokenHash = undefined;
+        student.resetTokenExpiresAt = undefined;
         await student.save();
 
         // Send password reset confirmation email (non-blocking)
@@ -398,7 +402,7 @@ const logoutStudent = async (req, res) => {
 
     try {
         // Find the student by email
-        const student = await Student.findOne({ email });
+        const student = await Student.findOne(tenantFilter(req, { email }));
         if (!student) {
             return res.status(404).json({ message: "Student not found" });
         }
@@ -422,7 +426,7 @@ const logoutStudent = async (req, res) => {
 
 const getStudentCount = async (req, res) => {
     try {
-        const count = await Student.countDocuments();
+        const count = await Student.countDocuments(tenantFilter(req));
         return res.status(200).json({ totalStudents: count });
     } catch (error) {
         console.error("Error getting student count:", error);
@@ -434,7 +438,7 @@ const getStudentCount = async (req, res) => {
 const getProfile = async (req, res) => {
     try {
         const studentId = req.student.id; // Assuming JWT middleware sets req.student
-        const student = await Student.findById(studentId).select('Firstname Lastname email age phone studentId');
+        const student = await Student.findOne(tenantFilter(req, { _id: studentId })).select('Firstname Lastname email age phone studentId');
         if (!student) {
             return res.status(404).json({ message: "Student not found" });
         }
@@ -449,7 +453,7 @@ const updateProfile = async (req, res) => {
     try {
         const studentId = req.student.id;
         const { Firstname, Lastname, age, phone } = req.body;
-        const student = await Student.findById(studentId);
+        const student = await Student.findOne(tenantFilter(req, { _id: studentId }));
         if (!student) {
             return res.status(404).json({ message: "Student not found" });
         }
@@ -480,7 +484,7 @@ const updateProfile = async (req, res) => {
 const getCourses = async (req, res) => {
     try {
         const studentId = req.student.id;
-        const student = await Student.findById(studentId).select('courses');
+        const student = await Student.findOne(tenantFilter(req, { _id: studentId })).select('courses');
         if (!student) {
             return res.status(404).json({ message: "Student not found" });
         }
@@ -494,7 +498,7 @@ const getCourses = async (req, res) => {
 const getGrades = async (req, res) => {
     try {
         const studentId = req.student.id;
-        const student = await Student.findById(studentId).select('grades');
+        const student = await Student.findOne(tenantFilter(req, { _id: studentId })).select('grades');
         if (!student) {
             return res.status(404).json({ message: "Student not found" });
         }
@@ -508,7 +512,7 @@ const getGrades = async (req, res) => {
 const getExams = async (req, res) => {
     try {
         const studentId = req.student.id;
-        const student = await Student.findById(studentId).select('exams');
+        const student = await Student.findOne(tenantFilter(req, { _id: studentId })).select('exams');
         if (!student) {
             return res.status(404).json({ message: "Student not found" });
         }
@@ -522,7 +526,7 @@ const getExams = async (req, res) => {
 const getRecentActivity = async (req, res) => {
     try {
         const studentId = req.student.id;
-        const student = await Student.findById(studentId).select('recentActivity');
+        const student = await Student.findOne(tenantFilter(req, { _id: studentId })).select('recentActivity');
         if (!student) {
             return res.status(404).json({ message: "Student not found" });
         }
@@ -543,7 +547,7 @@ const registerForCourse = async (req, res) => {
         }
 
         // Find the student
-        const student = await Student.findById(studentId);
+        const student = await Student.findOne(tenantFilter(req, { _id: studentId }));
         if (!student) {
             return res.status(404).json({ message: "Student not found" });
         }
@@ -551,9 +555,9 @@ const registerForCourse = async (req, res) => {
         // Find the course
         let course;
         if (/^[0-9a-fA-F]{24}$/.test(courseId)) {
-            course = await Course.findById(courseId).populate('instructor');
+            course = await Course.findOne(tenantFilter(req, { _id: courseId })).populate('instructor');
         } else {
-            course = await Course.findOne({ courseId: courseId }).populate('instructor');
+            course = await Course.findOne(tenantFilter(req, { courseId })).populate('instructor');
         }
         if (!course) {
             return res.status(404).json({ message: "Course not found" });
@@ -633,7 +637,7 @@ const unregisterForCourse = async (req, res) => {
         }
 
         // Find the student
-        const student = await Student.findById(studentId);
+        const student = await Student.findOne(tenantFilter(req, { _id: studentId }));
         if (!student) {
             return res.status(404).json({ message: "Student not found" });
         }
@@ -641,9 +645,9 @@ const unregisterForCourse = async (req, res) => {
         // Find the course
         let course;
         if (/^[0-9a-fA-F]{24}$/.test(courseId)) {
-            course = await Course.findById(courseId).populate('instructor');
+            course = await Course.findOne(tenantFilter(req, { _id: courseId })).populate('instructor');
         } else {
-            course = await Course.findOne({ courseId: courseId }).populate('instructor');
+            course = await Course.findOne(tenantFilter(req, { courseId })).populate('instructor');
         }
         if (!course) {
             return res.status(404).json({ message: "Course not found" });
@@ -704,7 +708,7 @@ const registerForExams = async (req, res) => {
         }
 
         // Find the student
-        const student = await Student.findById(studentId);
+        const student = await Student.findOne(tenantFilter(req, { _id: studentId }));
         if (!student) {
             return res.status(404).json({ message: "Student not found" });
         }
@@ -721,9 +725,9 @@ const registerForExams = async (req, res) => {
             let course;
             try {
                 if (/^[0-9a-fA-F]{24}$/.test(courseId)) {
-                    course = await Course.findById(courseId);
+                    course = await Course.findOne(tenantFilter(req, { _id: courseId }));
                 } else {
-                    course = await Course.findOne({ courseId: courseId });
+                    course = await Course.findOne(tenantFilter(req, { courseId }));
                 }
             } catch (courseError) {
                 errors.push(`Invalid course ID format: ${courseId}`);
@@ -796,7 +800,7 @@ const clearExamRegistrations = async (req, res) => {
         }
 
         // Find the student
-        const student = await Student.findById(studentId);
+        const student = await Student.findOne(tenantFilter(req, { _id: studentId }));
         if (!student) {
             return res.status(404).json({ message: "Student not found" });
         }
@@ -896,6 +900,7 @@ const submitSupportRequest = async (req, res) => {
 
         // Create new support request
         const newSupport = new Support({
+            tenant: req.tenantId,
             studentId,
             studentName,
             studentEmail,
@@ -934,7 +939,6 @@ const submitSupportRequest = async (req, res) => {
 module.exports = {
     registerStudent,
     loginStudent,
-    makeAdmin,
     forgetPassword,
     verifyOtp,
     resetPassword,

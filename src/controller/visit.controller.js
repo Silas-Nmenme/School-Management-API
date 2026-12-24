@@ -1,5 +1,6 @@
 const Visit = require('../models/visit.model');
 const { getEmailService } = require("../emails/service.js");
+const { tenantFilter } = require("../middlewares/tenant");
 
 // Create a new visit request
 const createVisit = async (req, res) => {
@@ -37,6 +38,7 @@ const createVisit = async (req, res) => {
 
         // Create visit request
         const visit = new Visit({
+            tenant: req.tenantId,
             firstName,
             lastName,
             email,
@@ -138,13 +140,13 @@ const getAllVisits = async (req, res) => {
         const sortOptions = {};
         sortOptions[sortBy] = sortOrder === 'desc' ? -1 : 1;
 
-        const visits = await Visit.find(query)
+        const visits = await Visit.find(tenantFilter(req, query))
             .sort(sortOptions)
             .limit(limit * 1)
             .skip((page - 1) * limit)
             .select('-__v');
 
-        const total = await Visit.countDocuments(query);
+        const total = await Visit.countDocuments(tenantFilter(req, query));
 
         res.json({
             success: true,
@@ -173,7 +175,7 @@ const getVisitById = async (req, res) => {
     try {
         const { id } = req.params;
 
-        const visit = await Visit.findById(id);
+        const visit = await Visit.findOne(tenantFilter(req, { _id: id }));
         if (!visit) {
             return res.status(404).json({
                 success: false,
@@ -210,8 +212,8 @@ const updateVisitStatus = async (req, res) => {
             });
         }
 
-        const visit = await Visit.findByIdAndUpdate(
-            id,
+        const visit = await Visit.findOneAndUpdate(
+            tenantFilter(req, { _id: id }),
             {
                 status,
                 adminNotes,
@@ -256,7 +258,7 @@ const deleteVisit = async (req, res) => {
     try {
         const { id } = req.params;
 
-        const visit = await Visit.findByIdAndDelete(id);
+        const visit = await Visit.findOneAndDelete(tenantFilter(req, { _id: id }));
         if (!visit) {
             return res.status(404).json({
                 success: false,
@@ -294,6 +296,7 @@ const deleteVisit = async (req, res) => {
 const getVisitStats = async (req, res) => {
     try {
         const stats = await Visit.aggregate([
+            { $match: tenantFilter(req) },
             {
                 $group: {
                     _id: '$status',
@@ -302,11 +305,11 @@ const getVisitStats = async (req, res) => {
             }
         ]);
 
-        const totalVisits = await Visit.countDocuments();
-        const upcomingVisits = await Visit.countDocuments({
+        const totalVisits = await Visit.countDocuments(tenantFilter(req));
+        const upcomingVisits = await Visit.countDocuments(tenantFilter(req, {
             visitDate: { $gte: new Date() },
             status: { $in: ['pending', 'confirmed'] }
-        });
+        }));
 
         res.json({
             success: true,

@@ -87,7 +87,7 @@ let countdownTimer = null;
                     headers: {
                         'Content-Type': 'application/json',
                     },
-                    body: JSON.stringify({ otp })
+                    body: JSON.stringify({ otp, email: localStorage.getItem('resetEmail') })
                 });
                 
                 const data = await response.json();
@@ -95,6 +95,7 @@ let countdownTimer = null;
                 if (response.ok) {
                     // Store student ID for password reset
                     localStorage.setItem('studentId', data.studentId);
+                    localStorage.setItem('resetToken', data.resetToken);
                     
                     showAlert('OTP verified successfully! Redirecting to password reset...', 'success');
                     

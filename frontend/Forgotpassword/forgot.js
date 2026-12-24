@@ -95,13 +95,14 @@
                     headers: {
                         'Content-Type': 'application/json',
                     },
-                    body: JSON.stringify({ otp })
+                    body: JSON.stringify({ otp, email: localStorage.getItem('resetEmail') })
                 });
                 
                 const data = await response.json();
                 
                 if (response.ok) {
                     studentId = data.studentId;
+                    localStorage.setItem('resetToken', data.resetToken);
                     showAlert('OTP verified successfully!', 'success');
                     showStep(3);
                 } else {
@@ -155,13 +156,17 @@
                     },
                     body: JSON.stringify({
                         newPassword: newPassword,
-                        confirmedPassword: confirmNewPassword
+                        confirmedPassword: confirmNewPassword,
+                        resetToken: localStorage.getItem('resetToken')
                     })
                 });
                 
                 const data = await response.json();
                 
                 if (response.ok) {
+                    localStorage.removeItem('studentId');
+                    localStorage.removeItem('resetEmail');
+                    localStorage.removeItem('resetToken');
                     showAlert('Password reset successfully! You can now login with your new password.', 'success');
                     
                     // Redirect to login after delay

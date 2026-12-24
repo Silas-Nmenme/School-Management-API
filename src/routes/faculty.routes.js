@@ -11,12 +11,14 @@ const {
 } = require('../controller/faculty.controller');
 
 const router = express.Router();
+const { isAuthenticated, requireRole } = require('../middlewares/isAuth');
+const adminOnly = [isAuthenticated, requireRole('admin', 'superadmin')];
 
 // POST /api/faculties/seed - Seed initial faculties (for setup)
-router.post('/seed', seedFaculties);
+router.post('/seed', ...adminOnly, seedFaculties);
 
 // POST /api/faculties - Create a new faculty
-router.post('/', createFaculty);
+router.post('/', ...adminOnly, createFaculty);
 
 // GET /api/faculties - Get all faculties
 router.get('/', getAllFaculties);
@@ -32,9 +34,9 @@ router.get('/name/:name', getFacultyByName);
 router.get('/:facultyId', getFacultyById);
 
 // PUT /api/faculties/:facultyId - Update faculty
-router.put('/:facultyId', updateFaculty);
+router.put('/:facultyId', ...adminOnly, updateFaculty);
 
 // DELETE /api/faculties/:facultyId - Delete faculty
-router.delete('/:facultyId', deleteFaculty);
+router.delete('/:facultyId', ...adminOnly, deleteFaculty);
 
 module.exports = router;

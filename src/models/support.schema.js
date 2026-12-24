@@ -1,6 +1,11 @@
 const mongoose = require('mongoose');
 
 const supportSchema = new mongoose.Schema({
+  tenant: {
+    type: mongoose.Schema.Types.ObjectId,
+    ref: 'Tenant',
+    index: true
+  },
   studentId: {
     type: String,
     required: true,

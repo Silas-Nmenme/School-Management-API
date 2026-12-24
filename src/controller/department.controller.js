@@ -1,12 +1,13 @@
 const Department = require("../models/department.schema.js");
 const Faculty = require("../models/faculty.schema.js");
+const { tenantFilter } = require("../middlewares/tenant");
 
 /**
  * Generate a unique department ID
  * Format: DEPT{numeric sequence}
  */
-const generateDepartmentId = async () => {
-  const count = await Department.countDocuments();
+const generateDepartmentId = async (req) => {
+  const count = await Department.countDocuments(tenantFilter(req));
   return 'DEPT' + String(count + 1).padStart(4, '0');
 };
 
@@ -17,7 +18,7 @@ const getDepartmentCourses = async (req, res) => {
   try {
     const { departmentId } = req.params;
 
-    const department = await Department.findById(departmentId);
+    const department = await Department.findOne(tenantFilter(req, { _id: departmentId }));
 
     if (!department) {
       return res.status(404).json({ message: "Department not found" });
@@ -57,24 +58,25 @@ const createDepartment = async (req, res) => {
     }
 
     // Verify faculty exists
-    const existingFaculty = await Faculty.findById(faculty);
+    const existingFaculty = await Faculty.findOne(tenantFilter(req, { _id: faculty }));
     if (!existingFaculty) {
       return res.status(400).json({ message: "Faculty not found" });
     }
 
     // Check if department with same name in the same faculty exists
-    const existingDepartment = await Department.findOne({ 
+    const existingDepartment = await Department.findOne(tenantFilter(req, { 
       name: { $regex: new RegExp(`^${name}$`, 'i') },
       faculty: faculty
-    });
+    }));
     
     if (existingDepartment) {
       return res.status(400).json({ message: "Department with this name already exists in this faculty" });
     }
 
-    const departmentId = await generateDepartmentId();
+    const departmentId = await generateDepartmentId(req);
 
     const newDepartment = new Department({
+      tenant: req.tenantId,
       departmentId,
       name,
       description: description || '',
@@ -123,7 +125,7 @@ const getAllDepartments = async (req, res) => {
       query.isActive = true;
     }
 
-    const departments = await Department.find(query)
+    const departments = await Department.find(tenantFilter(req, query))
       .populate('faculty', 'name facultyId')
       .sort({ order: 1, name: 1 });
 
@@ -148,7 +150,7 @@ const getDepartmentById = async (req, res) => {
   try {
     const { departmentId } = req.params;
 
-    const department = await Department.findById(departmentId)
+    const department = await Department.findOne(tenantFilter(req, { _id: departmentId }))
       .populate('faculty', 'name facultyId');
 
     if (!department) {
@@ -180,7 +182,7 @@ const getDepartmentByName = async (req, res) => {
       query.faculty = facultyId;
     }
 
-    const department = await Department.findOne(query)
+    const department = await Department.findOne(tenantFilter(req, query))
       .populate('faculty', 'name facultyId');
 
     if (!department) {
@@ -205,15 +207,15 @@ const getDepartmentsByFaculty = async (req, res) => {
   try {
     const { facultyId } = req.params;
 
-    const faculty = await Faculty.findById(facultyId);
+    const faculty = await Faculty.findOne(tenantFilter(req, { _id: facultyId }));
     if (!faculty) {
       return res.status(404).json({ message: "Faculty not found" });
     }
 
-    const departments = await Department.find({ 
+    const departments = await Department.find(tenantFilter(req, { 
       faculty: facultyId,
       isActive: true 
-    }).sort({ order: 1, name: 1 });
+    })).sort({ order: 1, name: 1 });
 
     res.status(200).json({
       message: `Departments for ${faculty.name} retrieved successfully`,
@@ -240,7 +242,7 @@ const updateDepartment = async (req, res) => {
     const { departmentId } = req.params;
     const { name, description, faculty, order, isActive, courses } = req.body;
 
-    const department = await Department.findById(departmentId);
+    const department = await Department.findOne(tenantFilter(req, { _id: departmentId }));
 
     if (!department) {
       return res.status(404).json({ message: "Department not found" });
@@ -248,7 +250,7 @@ const updateDepartment = async (req, res) => {
 
     // If changing faculty, verify new faculty exists
     if (faculty && faculty.toString() !== department.faculty.toString()) {
-      const existingFaculty = await Faculty.findById(faculty);
+      const existingFaculty = await Faculty.findOne(tenantFilter(req, { _id: faculty }));
       if (!existingFaculty) {
         return res.status(400).json({ message: "Faculty not found" });
       }
@@ -257,11 +259,11 @@ const updateDepartment = async (req, res) => {
     // Check if updating name to one that already exists in the same faculty
     if (name && name !== department.name) {
       const targetFaculty = faculty || department.faculty;
-      const existingDepartment = await Department.findOne({ 
+      const existingDepartment = await Department.findOne(tenantFilter(req, { 
         name: { $regex: new RegExp(`^${name}$`, 'i') },
         faculty: targetFaculty,
         _id: { $ne: departmentId }
-      });
+      }));
       
       if (existingDepartment) {
         return res.status(400).json({ message: "Department with this name already exists in this faculty" });
@@ -301,13 +303,13 @@ const deleteDepartment = async (req, res) => {
   try {
     const { departmentId } = req.params;
 
-    const department = await Department.findById(departmentId);
+    const department = await Department.findOne(tenantFilter(req, { _id: departmentId }));
 
     if (!department) {
       return res.status(404).json({ message: "Department not found" });
     }
 
-    await Department.findByIdAndDelete(departmentId);
+    await Department.findOneAndDelete(tenantFilter(req, { _id: departmentId }));
 
     res.status(200).json({ message: "Department deleted successfully" });
 
@@ -342,9 +344,9 @@ const seedDepartments = async (req, res) => {
       }
 
       // Find faculty by name
-      const faculty = await Faculty.findOne({ 
+      const faculty = await Faculty.findOne(tenantFilter(req, { 
         name: { $regex: new RegExp(`^${facultyName}$`, 'i') } 
-      });
+      }));
       
       if (!faculty) {
         errors.push(`Faculty "${facultyName}" not found for department "${name}"`);
@@ -352,17 +354,17 @@ const seedDepartments = async (req, res) => {
       }
 
       // Check if already exists
-      const existing = await Department.findOne({ 
+      const existing = await Department.findOne(tenantFilter(req, { 
         name: { $regex: new RegExp(`^${name}$`, 'i') },
         faculty: faculty._id
-      });
+      }));
       
       if (existing) {
         errors.push(`Department "${name}" already exists in faculty "${facultyName}"`);
         continue;
       }
 
-      const departmentId = await generateDepartmentId();
+      const departmentId = await generateDepartmentId(req);
       
       const newDepartment = new Department({
         departmentId,
@@ -412,7 +414,7 @@ const searchDepartments = async (req, res) => {
       query.faculty = facultyId;
     }
 
-    const departments = await Department.find(query)
+    const departments = await Department.find(tenantFilter(req, query))
       .populate('faculty', 'name facultyId')
       .limit(20);
 

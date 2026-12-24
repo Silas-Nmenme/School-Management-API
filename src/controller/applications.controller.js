@@ -1,6 +1,7 @@
 const Application = require("../models/application.schema.js");
 const Department = require("../models/department.schema.js");
 const { getEmailService } = require("../emails/service.js");
+const { tenantFilter } = require("../middlewares/tenant");
 
 const VALID_STATUSES = ['Pending', 'Under Review', 'Approved', 'Rejected', 'Accepted'];
 
@@ -40,7 +41,7 @@ const submitApplication = async (req, res) => {
         }
 
         // ===== DUPLICATE CHECK =====
-        const existingApplication = await Application.findOne({ email });
+        const existingApplication = await Application.findOne(tenantFilter(req, { email }));
         if (existingApplication) {
             return res.status(400).json({
                 message: "An application with this email address already exists"
@@ -61,7 +62,7 @@ const submitApplication = async (req, res) => {
         }
 
         // ===== FIND DEPARTMENT + FACULTY =====
-        const department = await Department.findById(departmentId).populate('faculty');
+        const department = await Department.findOne(tenantFilter(req, { _id: departmentId })).populate('faculty');
 
         if (!department) {
             return res.status(400).json({
@@ -98,6 +99,7 @@ const submitApplication = async (req, res) => {
 
         // ===== CREATE APPLICATION =====
         const newApplication = new Application({
+            tenant: req.tenantId,
             studentId: generatedStudentId,
             firstName,
             lastName,
@@ -187,7 +189,7 @@ const getApplicationStatus = async (req, res) => {
     try {
         const { applicationId } = req.params;
 
-        const application = await Application.findById(applicationId);
+        const application = await Application.findOne(tenantFilter(req, { _id: applicationId }));
 
         if (!application) {
             return res.status(404).json({ message: "Application not found" });
@@ -217,7 +219,7 @@ const getApplicationDetails = async (req, res) => {
     try {
         const { applicationId } = req.params;
 
-        const application = await Application.findById(applicationId)
+        const application = await Application.findOne(tenantFilter(req, { _id: applicationId }))
             .populate('facultyId', 'name facultyId')
             .populate('departmentId', 'name departmentId');
 
@@ -247,14 +249,14 @@ const getAllApplications = async (req, res) => {
             query.status = status;
         }
 
-        const applications = await Application.find(query)
+        const applications = await Application.find(tenantFilter(req, query))
             .sort({ submissionDate: -1 })
             .skip(skip)
             .limit(parseInt(limit))
             .populate('facultyId', 'name')
             .populate('departmentId', 'name');
 
-        const totalApplications = await Application.countDocuments(query);
+        const totalApplications = await Application.countDocuments(tenantFilter(req, query));
 
         res.status(200).json({
             totalApplications,
@@ -276,7 +278,7 @@ const getApplicationByEmail = async (req, res) => {
     try {
         const { email } = req.params;
 
-        const application = await Application.findOne({ email });
+        const application = await Application.findOne(tenantFilter(req, { email }));
 
         if (!application) {
             return res.status(404).json({ message: "Application not found" });

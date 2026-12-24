@@ -1,10 +1,14 @@
 const mongoose = require('mongoose');
 
 const facultySchema = new mongoose.Schema({
+  tenant: {
+    type: mongoose.Schema.Types.ObjectId,
+    ref: 'Tenant',
+    index: true
+  },
   facultyId: {
     type: String,
     required: true,
-    unique: true,
     uppercase: true,
     trim: true
   },
@@ -37,6 +41,7 @@ const facultySchema = new mongoose.Schema({
 // Index for faster queries
 facultySchema.index({ name: 1 });
 facultySchema.index({ isActive: 1 });
+facultySchema.index({ tenant: 1, facultyId: 1 }, { unique: true, sparse: true });
 
 const Faculty = mongoose.model('Faculty', facultySchema);
 module.exports = Faculty;

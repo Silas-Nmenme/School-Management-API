@@ -1,6 +1,11 @@
 const mongoose = require('mongoose');
 
 const visitSchema = new mongoose.Schema({
+    tenant: {
+        type: mongoose.Schema.Types.ObjectId,
+        ref: 'Tenant',
+        index: true
+    },
     firstName: {
         type: String,
         required: true,

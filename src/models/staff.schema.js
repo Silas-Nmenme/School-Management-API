@@ -1,6 +1,11 @@
 const mongoose = require('mongoose');
 
 const staffSchema = new mongoose.Schema({
+  tenant: {
+    type: mongoose.Schema.Types.ObjectId,
+    ref: 'Tenant',
+    index: true
+  },
   firstName: {
     type: String,
     required: true,
@@ -14,14 +19,12 @@ const staffSchema = new mongoose.Schema({
   email: {
     type: String,
     required: true,
-    unique: true,
     lowercase: true,
     trim: true
   },
   phone: {
     type: String,
     required: true,
-    unique: true,
     trim: true
   },
   password: {
@@ -62,5 +65,7 @@ const staffSchema = new mongoose.Schema({
   versionKey: false
 });
 
+staffSchema.index({ tenant: 1, email: 1 }, { unique: true, sparse: true });
+staffSchema.index({ tenant: 1, phone: 1 }, { unique: true, sparse: true });
 const Staff = mongoose.model('Staff', staffSchema);
 module.exports = Staff;

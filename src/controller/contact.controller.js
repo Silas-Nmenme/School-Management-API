@@ -1,5 +1,6 @@
 const Contact = require('../models/contact.schema.js');
 const { getEmailService } = require("../emails/service.js");
+const { tenantFilter } = require("../middlewares/tenant");
 
 // Create a new contact message
 const createContact = async (req, res) => {
@@ -16,6 +17,7 @@ const createContact = async (req, res) => {
 
     // Create new contact
     const newContact = new Contact({
+      tenant: req.tenantId,
       name,
       email,
       subject,
@@ -88,7 +90,7 @@ const createContact = async (req, res) => {
 // Get all contacts (for admin)
 const getAllContacts = async (req, res) => {
   try {
-    const contacts = await Contact.find().sort({ createdAt: -1 }).limit(50);
+    const contacts = await Contact.find(tenantFilter(req)).sort({ createdAt: -1 }).limit(50);
     res.status(200).json({
       success: true,
       count: contacts.length,

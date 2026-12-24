@@ -122,7 +122,8 @@
                     },
                     body: JSON.stringify({
                         newPassword: newPassword,
-                        confirmedPassword: confirmPassword
+                        confirmedPassword: confirmPassword,
+                        resetToken: localStorage.getItem('resetToken')
                     })
                 });
                 
@@ -132,6 +133,7 @@
                     // Clear stored data
                     localStorage.removeItem('studentId');
                     localStorage.removeItem('resetEmail');
+                    localStorage.removeItem('resetToken');
                     
                     showAlert('Password reset successfully! You can now login with your new password.', 'success');
                     

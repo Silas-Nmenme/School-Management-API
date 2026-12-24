@@ -1,6 +1,11 @@
 const mongoose = require('mongoose');
 
 const adminSchema = new mongoose.Schema({
+  tenant: {
+    type: mongoose.Schema.Types.ObjectId,
+    ref: 'Tenant',
+    index: true
+  },
   name: {
     type: String,
     required: true,
@@ -9,7 +14,6 @@ const adminSchema = new mongoose.Schema({
   email: {
     type: String,
     required: true,
-    unique: true,
     lowercase: true,
     trim: true
   },
@@ -36,5 +40,6 @@ const adminSchema = new mongoose.Schema({
   versionKey: false
 });
 
+adminSchema.index({ tenant: 1, email: 1 }, { unique: true, sparse: true });
 const Admin = mongoose.model('Admin', adminSchema);
 module.exports = Admin;

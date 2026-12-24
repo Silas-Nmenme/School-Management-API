@@ -7,45 +7,47 @@ const {
     generateStudentReport, generateCourseAnalytics,
     getDashboardOverview,
     getAllApplications, getRecentApplications, getApplicationById, updateApplicationStatus, getApplicationsByStatus,
-    adminRegister, adminLogin
+    adminLogin
 } = require('../controller/admins.controller.js');
-const {isAuthenticated} = require('../middlewares/isAuth.js');
+const {isAuthenticated, requireRole} = require('../middlewares/isAuth.js');
+
+const adminOnly = [isAuthenticated, requireRole('admin', 'superadmin')];
+const anyAdmin = [isAuthenticated, requireRole('admin', 'superadmin', 'moderator')];
 
 // Student Management Routes
-router.post('/add-student', isAuthenticated, addStudent);
-router.put('/edit-student/:id', isAuthenticated, editStudent);
-router.delete('/delete-student/:id', isAuthenticated, deleteStudent);
-router.get('/get-all-students', isAuthenticated, getAllStudents);
+router.post('/add-student', ...adminOnly, addStudent);
+router.put('/edit-student/:id', ...adminOnly, editStudent);
+router.delete('/delete-student/:id', ...adminOnly, deleteStudent);
+router.get('/get-all-students', ...anyAdmin, getAllStudents);
 
 // Staff Management Routes
-router.post('/add-staff', isAuthenticated, addStaff);
-router.put('/edit-staff/:staffId', isAuthenticated, editStaff);
-router.delete('/delete-staff/:staffId', isAuthenticated, deleteStaff);
-router.get('/get-all-staff', isAuthenticated, getAllStaff);
+router.post('/add-staff', ...adminOnly, addStaff);
+router.put('/edit-staff/:staffId', ...adminOnly, editStaff);
+router.delete('/delete-staff/:staffId', ...adminOnly, deleteStaff);
+router.get('/get-all-staff', ...anyAdmin, getAllStaff);
 
 // Course Management Routes
-router.post('/add-course', isAuthenticated, addCourse);
-router.put('/edit-course/:courseId', isAuthenticated, editCourse);
-router.delete('/delete-course/:courseId', isAuthenticated, deleteCourse);
-router.get('/get-all-courses', isAuthenticated, getAllCourses);
+router.post('/add-course', ...adminOnly, addCourse);
+router.put('/edit-course/:courseId', ...adminOnly, editCourse);
+router.delete('/delete-course/:courseId', ...adminOnly, deleteCourse);
+router.get('/get-all-courses', ...anyAdmin, getAllCourses);
 
 // Reports Routes
-router.get('/reports/students', isAuthenticated, generateStudentReport);
-router.get('/reports/courses', isAuthenticated, generateCourseAnalytics);
+router.get('/reports/students', ...anyAdmin, generateStudentReport);
+router.get('/reports/courses', ...anyAdmin, generateCourseAnalytics);
 
 
 // Dashboard Routes
-router.get('/dashboard/overview', isAuthenticated, getDashboardOverview);
+router.get('/dashboard/overview', ...anyAdmin, getDashboardOverview);
 
 // Applications Management Routes
-router.get('/applications', isAuthenticated, getAllApplications);
-router.get('/applications/recent', isAuthenticated, getRecentApplications);
-router.get('/applications/:applicationId', isAuthenticated, getApplicationById);
-router.put('/applications/:applicationId/status', isAuthenticated, updateApplicationStatus);
-router.get('/applications/filter/:status', isAuthenticated, getApplicationsByStatus);
+router.get('/applications', ...anyAdmin, getAllApplications);
+router.get('/applications/recent', ...anyAdmin, getRecentApplications);
+router.get('/applications/:applicationId', ...anyAdmin, getApplicationById);
+router.put('/applications/:applicationId/status', ...anyAdmin, updateApplicationStatus);
+router.get('/applications/filter/:status', ...anyAdmin, getApplicationsByStatus);
 
 // Admin Authentication Routes
-router.post('/register', adminRegister);
 router.post('/login', adminLogin);
 
 module.exports = router;

@@ -1,6 +1,13 @@
 const mongoose = require('mongoose');
 
 const settingsSchema = new mongoose.Schema({
+  tenant: {
+    type: mongoose.Schema.Types.ObjectId,
+    ref: 'Tenant',
+    unique: true,
+    sparse: true,
+    index: true
+  },
   schoolName: {
     type: String,
     required: true,

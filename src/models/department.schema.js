@@ -22,10 +22,14 @@ const courseSchema = new mongoose.Schema({
 }, { _id: false });
 
 const departmentSchema = new mongoose.Schema({
+  tenant: {
+    type: mongoose.Schema.Types.ObjectId,
+    ref: 'Tenant',
+    index: true
+  },
   departmentId: {
     type: String,
     required: true,
-    unique: true,
     uppercase: true,
     trim: true
   },
@@ -61,6 +65,7 @@ const departmentSchema = new mongoose.Schema({
 departmentSchema.index({ name: 1 });
 departmentSchema.index({ faculty: 1 });
 departmentSchema.index({ isActive: 1 });
+departmentSchema.index({ tenant: 1, departmentId: 1 }, { unique: true, sparse: true });
 
 const Department = mongoose.model('Department', departmentSchema);
 module.exports = Department;

@@ -1,10 +1,14 @@
 const mongoose = require('mongoose');
 
 const courseSchema = new mongoose.Schema({
+  tenant: {
+    type: mongoose.Schema.Types.ObjectId,
+    ref: 'Tenant',
+    index: true
+  },
   courseId: {
     type: String,
     required: true,
-    unique: true
   },
   name: {
     type: String,
@@ -60,5 +64,6 @@ const courseSchema = new mongoose.Schema({
   versionKey: false
 });
 
+courseSchema.index({ tenant: 1, courseId: 1 }, { unique: true, sparse: true });
 const Course = mongoose.model('Course', courseSchema);
 module.exports = Course;

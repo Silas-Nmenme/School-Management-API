@@ -7,19 +7,21 @@ const jwt = require('jsonwebtoken');
 const Admin = require('../models/admin.schema.js');
 const saltRounds = 10;
 const { getEmailService } = require('../emails/service.js');
+const { tenantFilter } = require('../middlewares/tenant');
 
 const staffLogin = async (req, res) => {
   try {
     const { email, password } = req.body || {};
     if (!email || !password) return res.status(400).json({ message: 'Email and password are required' });
 
-    const staff = await Staff.findOne({ email });
+    const staff = await Staff.findOne(tenantFilter(req, { email }));
     if (!staff) return res.status(404).json({ message: 'Staff not found' });
+    if (!staff.isActive) return res.status(403).json({ message: 'Staff account is inactive' });
 
     const isValid = await bcrypt.compare(password, staff.password);
     if (!isValid) return res.status(401).json({ message: 'Invalid credentials' });
 
-    const token = jwt.sign({ id: staff._id, email: staff.email, role: staff.role }, process.env.JWT_SECRET, { expiresIn: '8h' });
+    const token = jwt.sign({ id: staff._id, email: staff.email, role: staff.role, tenantId: staff.tenant ? String(staff.tenant) : undefined }, process.env.JWT_SECRET, { expiresIn: '8h' });
 
     // Update lastLogin timestamp (don't clear mustChangePassword here — handled on password change)
     try { staff.lastLogin = new Date(); await staff.save(); } catch (e) { /* ignore */ }
@@ -47,13 +49,13 @@ const getStaffDashboard = async (req, res) => {
     const staffId = req.student?.id;
     if (!staffId) return res.status(401).json({ message: 'Unauthorized' });
 
-    const staff = await Staff.findById(staffId).select('-password');
+    const staff = await Staff.findOne(tenantFilter(req, { _id: staffId })).select('-password');
       if (!staff) return res.status(404).json({ message: 'Staff not found' });
       if (staff.mustChangePassword) return res.status(403).json({ message: 'Password change required', mustChangePassword: true });
 
-    const totalStudents = await Student.countDocuments();
-    const activeCourses = await Course.countDocuments({ isActive: true });
-    const pendingApplications = await Application.countDocuments({ status: 'Pending' });
+    const totalStudents = await Student.countDocuments(tenantFilter(req));
+    const activeCourses = await Course.countDocuments(tenantFilter(req, { isActive: true }));
+    const pendingApplications = await Application.countDocuments(tenantFilter(req, { status: 'Pending' }));
 
     const responsibilities = [
       'Manage and support student activities',
@@ -91,11 +93,11 @@ const listStudentsForStaff = async (req, res) => {
     if (!staffId) return res.status(401).json({ message: 'Unauthorized' });
 
     // ensure staff changed temporary password first
-    const staff = await Staff.findById(staffId).select('mustChangePassword');
+    const staff = await Staff.findOne(tenantFilter(req, { _id: staffId })).select('mustChangePassword');
     if (!staff) return res.status(404).json({ message: 'Staff not found' });
     if (staff.mustChangePassword) return res.status(403).json({ message: 'Password change required', mustChangePassword: true });
 
-    const students = await Student.find().select('studentId Firstname Lastname email age phone createdAt');
+    const students = await Student.find(tenantFilter(req)).select('studentId Firstname Lastname email age phone createdAt');
     res.status(200).json({ total: students.length, students });
   } catch (error) {
     console.error('Error listing students for staff:', error);
@@ -110,7 +112,7 @@ const updateStudentRecord = async (req, res) => {
     if (!staffId) return res.status(401).json({ message: 'Unauthorized' });
 
     // ensure staff changed temporary password first
-    const staff = await Staff.findById(staffId).select('mustChangePassword');
+    const staff = await Staff.findOne(tenantFilter(req, { _id: staffId })).select('mustChangePassword');
     if (!staff) return res.status(404).json({ message: 'Staff not found' });
     if (staff.mustChangePassword) return res.status(403).json({ message: 'Password change required', mustChangePassword: true });
 
@@ -122,7 +124,7 @@ const updateStudentRecord = async (req, res) => {
     }
     if (Object.keys(updates).length === 0) return res.status(400).json({ message: 'No updatable fields provided' });
 
-    const student = await Student.findById(id);
+    const student = await Student.findOne(tenantFilter(req, { _id: id }));
     if (!student) return res.status(404).json({ message: 'Student not found' });
 
     // Apply updates
@@ -165,11 +167,11 @@ const listTeamMembers = async (req, res) => {
     if (!staffId) return res.status(401).json({ message: 'Unauthorized' });
 
     // ensure staff changed temporary password first
-    const me = await Staff.findById(staffId).select('mustChangePassword');
+    const me = await Staff.findOne(tenantFilter(req, { _id: staffId })).select('mustChangePassword');
     if (!me) return res.status(404).json({ message: 'Staff not found' });
     if (me.mustChangePassword) return res.status(403).json({ message: 'Password change required', mustChangePassword: true });
 
-    const staff = await Staff.find().select('firstName lastName email role department isActive');
+    const staff = await Staff.find(tenantFilter(req)).select('firstName lastName email role department isActive');
     res.status(200).json({ total: staff.length, staff });
   } catch (error) {
     console.error('Error listing team members:', error);
@@ -188,7 +190,7 @@ const changeOwnPassword = async (req, res) => {
       return res.status(400).json({ message: 'Current password and new password (min 6 chars) are required' });
     }
 
-    const staff = await Staff.findById(staffId);
+    const staff = await Staff.findOne(tenantFilter(req, { _id: staffId }));
     if (!staff) return res.status(404).json({ message: 'Staff not found' });
 
     const matches = await bcrypt.compare(currentPassword, staff.password);
@@ -236,12 +238,12 @@ const changeStaffPassword = async (req, res) => {
     }
 
     const isSameUser = String(requesterId) === String(staffId);
-    const requesterAdmin = await Admin.findById(requesterId);
+    const requesterAdmin = await Admin.findOne(tenantFilter(req, { _id: requesterId }));
     const isAdmin = !!requesterAdmin && (requesterAdmin.role === 'admin' || requesterAdmin.role === 'superadmin');
 
     if (!isSameUser && !isAdmin) return res.status(403).json({ message: 'Forbidden' });
 
-    const staff = await Staff.findById(staffId);
+    const staff = await Staff.findOne(tenantFilter(req, { _id: staffId }));
     if (!staff) return res.status(404).json({ message: 'Staff member not found' });
 
     const hashed = await bcrypt.hash(newPassword, saltRounds);

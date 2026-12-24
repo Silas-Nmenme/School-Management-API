@@ -15,6 +15,8 @@ const contactRoutes = require('./src/routes/contact.routes.js');
 const visitRoutes = require('./src/routes/visit.routes.js');
 const supportRoutes = require('./src/routes/support.routes.js');
 const staffRoutes = require('./src/routes/staff.routes.js');
+const tenantRoutes = require('./src/routes/tenant.routes.js');
+const { resolveTenant } = require('./src/middlewares/tenant.js');
 const { getAllStudents, getAllCourses } = require('./src/controller/admins.controller.js');
 const { isAuthenticated } = require('./src/middlewares/isAuth.js');
 const { getEmailService } = require("./src/emails/service.js");
@@ -30,8 +32,9 @@ try {
 }
 
 // Middleware
-app.use(express.json());
+app.use(express.json({ limit: '1mb' }));
 app.use(morgan('dev'));
+app.use(resolveTenant);
 
 const PORT = process.env.PORT || 3000;
 const FRONTEND_URL = process.env.FRONTEND_URL || process.env.APP_URL || "https://bethelcollege.netlify.app";
@@ -66,7 +69,19 @@ app.use('/api/contact', contactRoutes);
 app.use('/api/visits', visitRoutes);
 app.use('/api/support', supportRoutes);
 app.use('/api/staff', staffRoutes);
+app.use('/api/tenants', tenantRoutes);
 
+app.use((req, res) => {
+  res.status(404).json({ success: false, message: 'Route not found' });
+});
+
+app.use((error, req, res, next) => {
+  console.error('Unhandled API error:', error);
+  res.status(error.status || 500).json({
+    success: false,
+    message: error.status ? error.message : 'Internal server error'
+  });
+});
 
 // Start server
 connectDB().then(() => {

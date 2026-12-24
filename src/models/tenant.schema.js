@@ -1,0 +1,63 @@
+const mongoose = require('mongoose');
+
+const tenantSchema = new mongoose.Schema({
+  name: {
+    type: String,
+    required: true,
+    trim: true
+  },
+  slug: {
+    type: String,
+    required: true,
+    unique: true,
+    lowercase: true,
+    trim: true,
+    match: /^[a-z0-9]+(?:-[a-z0-9]+)*$/,
+    index: true
+  },
+  logoUrl: {
+    type: String,
+    trim: true,
+    default: null
+  },
+  address: {
+    street: String,
+    city: String,
+    state: String,
+    country: String,
+    postalCode: String
+  },
+  contactEmail: {
+    type: String,
+    required: true,
+    lowercase: true,
+    trim: true
+  },
+  contactPhone: {
+    type: String,
+    trim: true
+  },
+  status: {
+    type: String,
+    enum: ['pending', 'active', 'suspended', 'deactivated'],
+    default: 'pending',
+    index: true
+  },
+  customDomains: [{
+    type: String,
+    lowercase: true,
+    trim: true
+  }],
+  settings: {
+    primaryColor: { type: String, default: '#667eea' },
+    secondaryColor: { type: String, default: '#764ba2' },
+    allowStudentRegistration: { type: Boolean, default: true }
+  }
+}, {
+  timestamps: true,
+  versionKey: false
+});
+
+tenantSchema.index({ status: 1, createdAt: -1 });
+
+module.exports = mongoose.model('Tenant', tenantSchema);
