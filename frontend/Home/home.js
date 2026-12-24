@@ -1,6 +1,33 @@
 // API Base URL - Vercel API (defined at the top so it's available to all functions)
         const API_BASE_URL = 'https://school-management-api-zeta-two.vercel.app/api';
 
+        async function loadTenantBranding() {
+            const slug = new URLSearchParams(window.location.search).get('school') ||
+                localStorage.getItem('tenantSlug');
+            if (!slug) return;
+            localStorage.setItem('tenantSlug', slug);
+            try {
+                const data = await SchoolApi.request(`/tenants/${encodeURIComponent(slug)}`, { auth: false });
+                if (!data?.tenant) return;
+                const tenant = data.tenant;
+                document.title = `${tenant.name} - School Portal`;
+                document.querySelectorAll('.navbar-brand, .brand-name').forEach((element) => {
+                    element.textContent = tenant.name;
+                });
+                if (tenant.logoUrl) {
+                    document.querySelectorAll('.brand-logo').forEach((element) => {
+                        element.setAttribute('src', tenant.logoUrl);
+                    });
+                }
+                if (tenant.settings?.primaryColor) {
+                    document.documentElement.style.setProperty('--primary-color', tenant.settings.primaryColor);
+                }
+            } catch (error) {
+                console.error('Failed to load tenant branding:', error);
+            }
+        }
+        loadTenantBranding();
+
         // Animate on scroll using Intersection Observer
         const observerOptions = {
             threshold: 0.1,

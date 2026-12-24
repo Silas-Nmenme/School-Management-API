@@ -29,8 +29,8 @@ const registerStudent = async (req, res) => {
     if (isNaN(parsedAge) || parsedAge <= 0) {
         return res.status(400).json({ message: 'Age must be a positive number' });
     }
-        if (password.length < 6) {
-            return res.status(400).json({ message: "Password must be at least 6 characters long" });
+        if (password.length < 8) {
+            return res.status(400).json({ message: "Password must be at least 8 characters long" });
         }
         // Check if the student already exists
         const existingStudent = await Student.findOne(tenantFilter(req, { email }));

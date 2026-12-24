@@ -43,9 +43,15 @@ const FRONTEND_URL = process.env.FRONTEND_URL || process.env.APP_URL || "https:/
 
 // CORS Setup
 app.use(cors({
-  origin: FRONTEND_URL,
+  origin(origin, callback) {
+    const allowedOrigins = String(FRONTEND_URL).split(',').map((value) => value.trim()).filter(Boolean);
+    if (!origin || allowedOrigins.includes(origin)) {
+      return callback(null, true);
+    }
+    return callback(new Error('Origin not allowed by CORS'));
+  },
   methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
-  allowedHeaders: ["Content-Type", "Authorization"],
+  allowedHeaders: ["Content-Type", "Authorization", "X-Tenant-Slug"],
   credentials: true
 }));
 

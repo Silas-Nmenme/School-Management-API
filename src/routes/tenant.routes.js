@@ -1,6 +1,7 @@
 const express = require('express');
 const { isAuthenticated, requireRole } = require('../middlewares/isAuth');
 const {
+  getPublicTenant,
   registerTenant,
   listTenants,
   updateTenantStatus,
@@ -13,6 +14,7 @@ const {
 const router = express.Router();
 
 router.post('/register', registerTenant);
+router.get('/:slug', getPublicTenant);
 router.get(
   '/platform',
   isAuthenticated,

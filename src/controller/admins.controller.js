@@ -28,8 +28,8 @@ const addStudent = async (req, res) => {
     if (isNaN(parsedAge) || parsedAge <= 0) {
         return res.status(400).json({ message: 'Age must be a positive number' });
     }
-        if (password.length < 6) {
-            return res.status(400).json({ message: "Password must be at least 6 characters long" });
+        if (password.length < 8) {
+            return res.status(400).json({ message: "Password must be at least 8 characters long" });
         }
         // Check if the student already exists
         const existingStudent = await Student.findOne(tenantFilter(req, { email }));
@@ -80,6 +80,7 @@ const addStudent = async (req, res) => {
         // Send welcome email (non-blocking)
         try {
             const emailService = getEmailService();
+            const tempPassword = password;
             emailService.sendWelcomeEmail(newStudent, tempPassword).then(result => {
                 if (result.success) {
                     console.log(`✓ Welcome email sent to: ${newStudent.email}`);
@@ -192,8 +193,8 @@ const addStaff = async (req, res) => {
     if (!firstName || !lastName || !email || !phone || !password || !role || !department) {
         return res.status(400).json({ message: "All required fields must be provided" });
     }
-    if (password.length < 6) {
-        return res.status(400).json({ message: "Password must be at least 6 characters long" });
+    if (password.length < 8) {
+        return res.status(400).json({ message: "Password must be at least 8 characters long" });
     }
     const existingStaff = await Staff.findOne(tenantFilter(req, { email }));
     if (existingStaff) {
@@ -481,6 +482,23 @@ const getAllCourses = async (req, res) => {
         res.status(200).json({ courses: formattedCourses });
     } catch (error) {
         console.error("Error fetching courses:", error);
+        res.status(500).json({ message: "Internal server error" });
+    }
+};
+
+const getCourseById = async (req, res) => {
+    try {
+        const { courseId } = req.params;
+        const course = await Course.findOne(tenantFilter(req, { _id: courseId })).populate({
+            path: 'instructor',
+            select: 'firstName lastName email'
+        });
+        if (!course) {
+            return res.status(404).json({ message: "Course not found" });
+        }
+        res.status(200).json({ course });
+    } catch (error) {
+        console.error("Error fetching course:", error);
         res.status(500).json({ message: "Internal server error" });
     }
 };
@@ -816,6 +834,7 @@ module.exports = {
     editCourse,
     deleteCourse,
     getAllCourses,
+    getCourseById,
     generateStudentReport,
     generateCourseAnalytics,
     getSettings,

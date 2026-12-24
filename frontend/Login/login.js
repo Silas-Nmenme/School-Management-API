@@ -20,6 +20,7 @@
             dashboards: {
                 student: '../Studentdashboard/home.html',
                 admin: '../Admindashboard/admindash.html',
+                superadmin: '../Superadmin/dashboard.html',
                 staff: '../Staffdashboard/staff_dashboard.html'
             }
         };
@@ -62,6 +63,8 @@
         // Main login form submission handler
         document.getElementById('loginForm').addEventListener('submit', async function(e) {
             e.preventDefault();
+            const queryTenant = new URLSearchParams(window.location.search).get('school');
+            if (queryTenant && window.SchoolApi) window.SchoolApi.setTenant(queryTenant);
             
             const loginBtn = document.getElementById('loginBtn');
             const loadingSpinner = document.getElementById('loadingSpinner');
@@ -170,7 +173,9 @@
                     showAlert('alert-success', 'Login successful! Redirecting...');
 
                     // Check if password change is required (first-time login)
-                    const requiresPasswordChange = data.mustChangePassword === true;
+                    const requiresPasswordChange =
+                        data.mustChangePassword === true ||
+                        data.staff?.mustChangePassword === true;
 
                     // Redirect after short delay
                     setTimeout(() => {
@@ -181,7 +186,12 @@
                             const staffId = data.staff?._id || localStorage.getItem('staffId');
                             redirectUrl = `../Changepassword/password.html?staffId=${staffId}`;
                         } else {
-                            redirectUrl = getRedirectUrl(selectedRole);
+                            if (selectedRole === 'admin' && data.admin?.role === 'superadmin') {
+                                localStorage.setItem('userRole', 'superadmin');
+                                redirectUrl = API_CONFIG.dashboards.superadmin;
+                            } else {
+                                redirectUrl = getRedirectUrl(selectedRole);
+                            }
                         }
                         
                         window.location.href = redirectUrl;

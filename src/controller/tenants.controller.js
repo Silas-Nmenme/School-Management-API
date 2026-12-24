@@ -10,6 +10,35 @@ const slugify = (value) => value
   .replace(/[^a-z0-9]+/g, '-')
   .replace(/^-+|-+$/g);
 
+const getPublicTenant = async (req, res) => {
+  try {
+    const tenant = await Tenant.findOne({
+      slug: String(req.params.slug).toLowerCase().trim()
+    }).select('name slug logoUrl address contactEmail contactPhone status settings customDomains');
+    if (!tenant) {
+      return res.status(404).json({ success: false, message: 'School portal not found' });
+    }
+    res.status(200).json({
+      success: true,
+      tenant: {
+        id: tenant._id,
+        name: tenant.name,
+        slug: tenant.slug,
+        logoUrl: tenant.logoUrl,
+        address: tenant.address,
+        contactEmail: tenant.contactEmail,
+        contactPhone: tenant.contactPhone,
+        status: tenant.status,
+        settings: tenant.settings,
+        customDomains: tenant.customDomains
+      }
+    });
+  } catch (error) {
+    console.error('Public tenant fetch error:', error);
+    res.status(500).json({ success: false, message: 'Failed to fetch school portal' });
+  }
+};
+
 const registerTenant = async (req, res) => {
   try {
     const { name, contactEmail, contactPhone, address, logoUrl, requestedSlug } = req.body;
@@ -222,6 +251,7 @@ const listTenantMemberships = async (req, res) => {
 };
 
 module.exports = {
+  getPublicTenant,
   registerTenant,
   listTenants,
   updateTenantStatus,

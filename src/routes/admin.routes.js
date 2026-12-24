@@ -3,11 +3,11 @@ const router = express.Router();
 const {
     addStudent, editStudent, deleteStudent, getAllStudents,
     addStaff, editStaff, deleteStaff, getAllStaff,
-    addCourse, editCourse, deleteCourse, getAllCourses,
+    addCourse, editCourse, deleteCourse, getAllCourses, getCourseById,
     generateStudentReport, generateCourseAnalytics,
     getDashboardOverview,
     getAllApplications, getRecentApplications, getApplicationById, updateApplicationStatus, getApplicationsByStatus,
-    adminLogin
+    adminLogin, getSettings, updateSettings
 } = require('../controller/admins.controller.js');
 const {isAuthenticated, requireRole} = require('../middlewares/isAuth.js');
 const { requireActiveSubscription, requireResourceLimit } = require('../middlewares/subscription');
@@ -32,6 +32,7 @@ router.post('/add-course', ...adminOnly, requireActiveSubscription, requireResou
 router.put('/edit-course/:courseId', ...adminOnly, editCourse);
 router.delete('/delete-course/:courseId', ...adminOnly, deleteCourse);
 router.get('/get-all-courses', ...anyAdmin, getAllCourses);
+router.get('/get-course/:courseId', ...anyAdmin, getCourseById);
 
 // Reports Routes
 router.get('/reports/students', ...anyAdmin, generateStudentReport);
@@ -47,6 +48,8 @@ router.get('/applications/recent', ...anyAdmin, getRecentApplications);
 router.get('/applications/:applicationId', ...anyAdmin, getApplicationById);
 router.put('/applications/:applicationId/status', ...anyAdmin, updateApplicationStatus);
 router.get('/applications/filter/:status', ...anyAdmin, getApplicationsByStatus);
+router.get('/settings', ...anyAdmin, getSettings);
+router.put('/settings', ...adminOnly, updateSettings);
 
 // Admin Authentication Routes
 router.post('/login', requireActiveSubscription, adminLogin);

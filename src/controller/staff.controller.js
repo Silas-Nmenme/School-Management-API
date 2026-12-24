@@ -186,8 +186,8 @@ const changeOwnPassword = async (req, res) => {
     if (!staffId) return res.status(401).json({ message: 'Unauthorized' });
 
     const { currentPassword, newPassword } = req.body || {};
-    if (!currentPassword || !newPassword || newPassword.length < 6) {
-      return res.status(400).json({ message: 'Current password and new password (min 6 chars) are required' });
+    if (!currentPassword || !newPassword || newPassword.length < 8) {
+      return res.status(400).json({ message: 'Current password and new password (min 8 chars) are required' });
     }
 
     const staff = await Staff.findOne(tenantFilter(req, { _id: staffId }));
@@ -229,8 +229,8 @@ const changeStaffPassword = async (req, res) => {
     const { newPassword } = req.body;
     const requesterId = req.student?.id;
 
-    if (!newPassword || typeof newPassword !== 'string' || newPassword.length < 6) {
-      return res.status(400).json({ message: 'New password must be at least 6 characters long' });
+    if (!newPassword || typeof newPassword !== 'string' || newPassword.length < 8) {
+      return res.status(400).json({ message: 'New password must be at least 8 characters long' });
     }
 
     if (!requesterId) {

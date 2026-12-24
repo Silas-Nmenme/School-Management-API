@@ -230,12 +230,19 @@ const API_BASE_URL = 'https://school-management-api-zeta-two.vercel.app/api/admi
 
             if (type === 'student') {
                 userData.studentId = document.getElementById('studentId').value;
-                userData.major = document.getElementById('major').value;
+                userData.age = document.getElementById('studentAge').value;
+                userData.password = document.getElementById('userPassword').value;
+                userData.confirmpassword = userData.password;
+                if (!userData.studentId || !userData.age || !userData.password) {
+                    alert('Student ID, age, and temporary password are required.');
+                    return;
+                }
             } else {
                 userData.role = document.getElementById('role').value;
                 userData.department = document.getElementById('department').value;
-                if (!userData.role) {
-                    alert('Role is required for staff.');
+                userData.password = document.getElementById('userPassword').value;
+                if (!userData.role || !userData.department || !userData.password) {
+                    alert('Role, department, and temporary password are required for staff.');
                     return;
                 }
             }
