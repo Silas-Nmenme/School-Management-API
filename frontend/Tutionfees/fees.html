@@ -1,0 +1,297 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Tuition & Fees - Bethel College</title>
+    <!-- Bootstrap CSS -->
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <!-- Font Awesome -->
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet">
+    <!-- Animate.css -->
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/animate.css/4.1.1/animate.min.css" rel="stylesheet">
+    <!-- Custom CSS -->
+    <link href="fees.css" rel="stylesheet">
+</head>
+<body>
+     <!-- Navigation -->
+    <nav class="navbar navbar-expand-lg navbar-light">
+        <div class="container">
+            <a class="navbar-brand" href="../Home/home.html"><i class="fas fa-graduation-cap me-2"></i>Bethel College</a>
+            <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbarNav" aria-controls="navbarNav" aria-expanded="false" aria-label="Toggle navigation">
+                <span class="navbar-toggler-icon"></span>
+            </button>
+            <div class="collapse navbar-collapse" id="navbarNav">
+                <ul class="navbar-nav me-auto">
+                    <li class="nav-item">
+                        <a class="nav-link" href="../Home/home.html#home">Home</a>
+                    </li>
+                    <li class="nav-item">
+                        <a class="nav-link" href="../Home/home.html#features">Features</a>
+                    </li>
+                    <li class="nav-item">
+                        <a class="nav-link" href="../Home/home.html#programs">Programs</a>
+                    </li>
+                    <li class="nav-item">
+                        <a class="nav-link" href="../Home/home.html#about">About</a>
+                    </li>
+                    <li class="nav-item">
+                        <a class="nav-link" href="../Home/home.html#contact">Contact</a>
+                    </li>
+                </ul>
+                <div class="dropdown">
+                    <button class="btn btn-outline-primary dropdown-toggle" type="button" id="accountDropdown" data-bs-toggle="dropdown" aria-expanded="false">
+                        <i class="fas fa-user me-1"></i>Account
+                    </button>
+                    <ul class="dropdown-menu" aria-labelledby="accountDropdown">
+                        <li><a class="dropdown-item" href="../Login/login.html"><i class="fas fa-sign-in-alt me-2"></i>Student Login</a></li>
+                        <li><a class="dropdown-item" href="../Register/register.html"><i class="fas fa-user-plus me-2"></i>Register</a></li>
+                        <li><hr class="dropdown-divider"></li>
+                        <li><a class="dropdown-item" href="../Login/login.html"><i class="fas fa-crown me-2"></i>Admin Login</a></li>
+                    </ul>
+                </div>
+            </div>
+        </div>
+    </nav>
+
+    <!-- Hero Section -->
+    <section class="hero-section">
+        <div class="container">
+            <h1 class="hero-title animate__animated animate__fadeInUp">Tuition & Fees</h1>
+            <p class="hero-subtitle animate__animated animate__fadeInUp animate__delay-1s">Transparent pricing for your educational journey</p>
+            <a href="../Applynow/apply.html" class="btn btn-primary animate__animated animate__fadeInUp animate__delay-2s">Apply Now</a>
+        </div>
+    </section>
+
+    <!-- Tuition Overview Section -->
+    <section class="content-section">
+        <div class="container">
+            <h2 class="text-center mb-5 animate__animated animate__fadeInUp">Undergraduate Tuition</h2>
+            <div class="row">
+                <div class="col-md-4">
+                    <div class="fee-card animate__animated animate__fadeInUp">
+                        <i class="fas fa-dollar-sign fee-icon"></i>
+                        <div class="fee-amount">$12,500</div>
+                        <div class="fee-label">Per Year (Full-Time)</div>
+                        <small class="text-muted">12-18 credit hours per semester</small>
+                    </div>
+                </div>
+                <div class="col-md-4">
+                    <div class="fee-card animate__animated animate__fadeInUp animate__delay-1s">
+                        <i class="fas fa-coins fee-icon"></i>
+                        <div class="fee-amount">$420</div>
+                        <div class="fee-label">Per Credit Hour</div>
+                        <small class="text-muted">Part-time or overload</small>
+                    </div>
+                </div>
+                <div class="col-md-4">
+                    <div class="fee-card animate__animated animate__fadeInUp animate__delay-2s">
+                        <i class="fas fa-university fee-icon"></i>
+                        <div class="fee-amount">$11,000</div>
+                        <div class="fee-label">Annual Room & Board</div>
+                        <small class="text-muted">Double occupancy, meal plan</small>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- Fees Breakdown Section -->
+    <section class="content-section" style="background: #f8f9fa;">
+        <div class="container">
+            <h2 class="text-center mb-5 animate__animated animate__fadeInUp">Additional Fees</h2>
+            <div class="row justify-content-center">
+                <div class="col-lg-10">
+                    <div class="table-responsive">
+                        <table class="table table-striped animate__animated animate__fadeInUp">
+                            <thead>
+                                <tr>
+                                    <th>Fee Type</th>
+                                    <th>Description</th>
+                                    <th>Amount</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                <tr>
+                                    <td>Application Fee</td>
+                                    <td>One-time non-refundable processing fee</td>
+                                    <td>$50</td>
+                                </tr>
+                                <tr>
+                                    <td>Technology Fee</td>
+                                    <td>Semester fee for IT services and software</td>
+                                    <td>$150/semester</td>
+                                </tr>
+                                <tr>
+                                    <td>Student Activity Fee</td>
+                                    <td>Supports campus events and organizations</td>
+                                    <td>$100/semester</td>
+                                </tr>
+                                <tr>
+                                    <td>Health & Wellness Fee</td>
+                                    <td>Access to gym, counseling, health services</td>
+                                    <td>$75/semester</td>
+                                </tr>
+                                <tr>
+                                    <td>Lab Fee (STEM courses)</td>
+                                    <td>Materials and equipment for science labs</td>
+                                    <td>$100/course</td>
+                                </tr>
+                                <tr>
+                                    <td>Books & Supplies</td>
+                                    <td>Estimated annual cost</td>
+                                    <td>$1,200/year</td>
+                                </tr>
+                                <tr>
+                                    <td>Graduation Fee</td>
+                                    <td>Diploma processing and ceremony</td>
+                                    <td>$150</td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- Payment Options Section -->
+    <section class="content-section">
+        <div class="container">
+            <h2 class="text-center mb-5 animate__animated animate__fadeInUp">Payment Options</h2>
+            <div class="row">
+                <div class="col-md-6">
+                    <div class="fee-card animate__animated animate__fadeInUp">
+                        <i class="fas fa-credit-card fee-icon"></i>
+                        <h4>Payment Plans</h4>
+                        <p class="text-muted">Flexible monthly payment plans available with no interest for qualified students. Pay in 10 monthly installments starting August 1st.</p>
+                        <ul class="list-unstyled">
+                            <li><i class="fas fa-check text-success me-2"></i>Interest-free options</li>
+                            <li><i class="fas fa-check text-success me-2"></i>$50 enrollment fee</li>
+                            <li><i class="fas fa-check text-success me-2"></i>Automatic bank draft</li>
+                        </ul>
+                    </div>
+                </div>
+                <div class="col-md-6">
+                    <div class="fee-card animate__animated animate__fadeInUp animate__delay-1s">
+                        <i class="fas fa-university fee-icon"></i>
+                        <h4>Financial Aid</h4>
+                        <p class="text-muted">Most students receive some form of financial assistance. Complete the FAFSA to determine eligibility for scholarships, grants, and loans.</p>
+                        <a href="../Financialaid/aid.html" class="btn btn-primary">Learn About Financial Aid</a>
+                    </div>
+                </div>
+            </div>
+            <div class="row mt-4">
+                <div class="col-md-6">
+                    <div class="fee-card animate__animated animate__fadeInUp animate__delay-2s">
+                        <i class="fas fa-mobile-alt fee-icon"></i>
+                        <h4>Payment Methods</h4>
+                        <p class="text-muted">We accept multiple payment methods for your convenience.</p>
+                        <ul class="list-unstyled">
+                            <li><i class="fas fa-check text-success me-2"></i>Online payments via credit/debit card</li>
+                            <li><i class="fas fa-check text-success me-2"></i>ACH electronic transfers</li>
+                            <li><i class="fas fa-check text-success me-2"></i>Checks and money orders</li>
+                            <li><i class="fas fa-check text-success me-2"></i>Cash (in Student Accounts office)</li>
+                        </ul>
+                    </div>
+                </div>
+                <div class="col-md-6">
+                    <div class="fee-card animate__animated animate__fadeInUp animate__delay-3s">
+                        <i class="fas fa-shield-alt fee-icon"></i>
+                        <h4>Refund Policy</h4>
+                        <p class="text-muted">Refunds are processed according to our published schedule. 100% refund if withdrawn before the first day of classes, prorated thereafter.</p>
+                        <a href="#" class="btn btn-outline-primary">View Full Refund Policy</a>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- Contact Section -->
+    <section class="content-section" style="background: #f8f9fa;">
+        <div class="container">
+            <h2 class="text-center mb-5 animate__animated animate__fadeInUp">Need Help with Billing?</h2>
+            <div class="row">
+                <div class="col-md-6">
+                    <h4>Student Accounts Office</h4>
+                    <div class="mb-3">
+                        <i class="fas fa-phone me-3"></i>
+                        <strong>Phone:</strong> (123) 456-7891
+                    </div>
+                    <div class="mb-3">
+                        <i class="fas fa-envelope me-3"></i>
+                        <strong>Email:</strong> billing@bethelcollege.edu
+                    </div>
+                    <div class="mb-3">
+                        <i class="fas fa-clock me-3"></i>
+                        <strong>Hours:</strong> Mon-Fri 8:00 AM - 5:00 PM
+                    </div>
+                    <div class="mb-3">
+                        <i class="fas fa-map-marker-alt me-3"></i>
+                        <strong>Location:</strong> Student Services Building, Room 101
+                    </div>
+                </div>
+                <div class="col-md-6">
+                    <h4>Important Dates</h4>
+                    <ul class="list-unstyled">
+                        <li><i class="fas fa-calendar-alt me-2 text-primary"></i>Payment Due: August 15 (Fall) / January 15 (Spring)</li>
+                        <li><i class="fas fa-calendar-alt me-2 text-primary"></i>Payment Plans Open: July 1</li>
+                        <li><i class="fas fa-calendar-alt me-2 text-primary"></i>FAFSA Priority Deadline: March 1</li>
+                        <li><i class="fas fa-calendar-alt me-2 text-primary"></i>Late Registration Fee: $100 after add/drop period</li>
+                    </ul>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- Footer -->
+    <footer class="footer">
+        <div class="container">
+            <div class="row">
+                <div class="col-lg-4 mb-4 mb-lg-0">
+                    <div class="d-flex align-items-center justify-content-center justify-content-lg-start mb-3">
+                        <div class="brand-icon me-2" style="width: 50px; height: 50px; background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); border-radius: 15px; display: flex; align-items: center; justify-content: center; color: white; font-size: 1.5rem;">
+                            <i class="fas fa-graduation-cap"></i>
+                        </div>
+                        <h5 class="mb-0" style="font-size: 1.5rem;">Bethel College</h5>
+                    </div>
+                    <p class="text-light mb-3" style="color: #9ca3af;">Excellence in Education, Innovation in Learning. Empowering minds, shaping futures since 2005.</p>
+                    <div class="social-links mt-3" style="justify-content: flex-start;">
+                        <a href="#" aria-label="Facebook"><i class="fab fa-facebook-f"></i></a>
+                        <a href="#" aria-label="Twitter"><i class="fab fa-twitter"></i></a>
+                        <a href="#" aria-label="Instagram"><i class="fab fa-instagram"></i></a>
+                        <a href="#" aria-label="LinkedIn"><i class="fab fa-linkedin-in"></i></a>
+                    </div>
+                </div>
+                <div class="col-lg-4 mb-4 mb-lg-0">
+                    <h5 class="mb-3">Quick Links</h5>
+                    <ul class="footer-links">
+                        <li><a href="../Home/home.html#home">Home</a></li>
+                        <li><a href="../Home/home.html#features">Why Choose Us</a></li>
+                        <li><a href="../Home/home.html#programs">Academic Programs</a></li>
+                        <li><a href="../Home/home.html#about">About</a></li>
+                        <li><a href="../Home/home.html#contact">Contact</a></li>
+                    </ul>
+                </div>
+                <div class="col-lg-4">
+                    <h5 class="mb-3">Admissions</h5>
+                    <ul class="footer-links">
+                        <li><a href="../Applynow/apply.html">Apply Now</a></li>
+                        <li><a href="../Tutionfees/fees.html">Tuition & Fees</a></li>
+                        <li><a href="../Financialaid/aid.html">Financial Aid</a></li>
+                        <li><a href="../Visitcampus/campus.html">Visit Campus</a></li>
+                        <li><a href="../Studentlife/life.html">Student Life</a></li>
+                    </ul>
+                </div>
+            </div>
+            <hr style="border-color: rgba(255,255,255,0.1); margin: 30px 0;">
+            <p class="mb-0" style="color: #9ca3af;">&copy; <span class="current-year">2026</span> Bethel College. All rights reserved.</p>
+        </div>
+    </footer>
+
+    <!-- Bootstrap JS -->
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+    <!-- Custom JS -->
+    <script src="fees.js"></script>
+</body>
+</html>

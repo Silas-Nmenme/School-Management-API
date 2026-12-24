@@ -1,0 +1,122 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Reports - Bethel College</title>
+    <!-- Bootstrap CSS -->
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <!-- Font Awesome -->
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet">
+    <!-- Animate.css -->
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/animate.css/4.1.1/animate.min.css" rel="stylesheet">
+    <!-- Custom CSS -->
+    <link href="report.css" rel="stylesheet">
+</head>
+<body>
+     <!-- Navigation -->
+    <nav class="navbar navbar-expand-lg">
+        <div class="container-fluid">
+            <a class="navbar-brand" href="admin_dashboard.html"><i class="fas fa-graduation-cap me-2"></i>Bethel College</a>
+        <div class="navbar-nav ms-auto">
+                <a class="nav-link" href="../Admindashboard/Adminusers/users.html"><i class="fas fa-users me-1"></i>Manage Users</a>
+                <a class="nav-link" href="../Admindashboard/Addcourses/courses.html"><i class="fas fa-book me-1"></i>Manage Courses</a>
+                <a class="nav-link active" href="./report.html"><i class="fas fa-chart-bar me-1"></i>Reports</a>
+                <button class="btn logout-btn" id="logoutBtn"><i class="fas fa-sign-out-alt me-1"></i>Logout</button>
+            </div>
+        </div>
+    </nav>
+
+    <div class="dashboard-container">
+        <div class="dashboard-header">
+            <h1><i class="fas fa-chart-bar me-2"></i>Reports & Analytics</h1>
+            <p>Generate and view detailed reports for the school system</p>
+        </div>
+        <div class="dashboard-body">
+            <!-- Report Type Selection -->
+            <div class="card">
+                <div class="card-header">
+                    <h5 class="mb-0"><i class="fas fa-list me-2"></i>Select Report Type</h5>
+                </div>
+                <div class="card-body">
+                    <div class="row">
+                        <div class="col-md-3">
+                            <button class="btn btn-custom w-100 mb-3" onclick="showReport('student')">
+                                <i class="fas fa-users icon-large d-block"></i>
+                                Student Reports
+                            </button>
+                        </div>
+                        <div class="col-md-3">
+                            <button class="btn btn-custom w-100 mb-3" onclick="showReport('course')">
+                                <i class="fas fa-book icon-large d-block"></i>
+                                Course Reports
+                            </button>
+                        </div>
+                        <div class="col-md-3">
+                            <button class="btn btn-custom w-100 mb-3" onclick="showReport('staff')">
+                                <i class="fas fa-user-tie icon-large d-block"></i>
+                                Staff Reports
+                            </button>
+                        </div>
+                        <div class="col-md-3">
+                            <button class="btn btn-custom w-100 mb-3" onclick="showReport('overview')">
+                                <i class="fas fa-chart-pie icon-large d-block"></i>
+                                System Overview
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Student Reports -->
+            <div class="card report-section" id="studentReport">
+                <div class="card-header">
+                    <h5 class="mb-0"><i class="fas fa-users me-2"></i>Student Reports</h5>
+                </div>
+                <div class="card-body">
+                    <button class="btn btn-custom mb-3" onclick="generateStudentReport()"><i class="fas fa-sync-alt me-2"></i>Generate Student Report</button>
+                    <div id="studentReportData">Click to generate student report.</div>
+                </div>
+            </div>
+
+            <!-- Course Reports -->
+            <div class="card report-section" id="courseReport">
+                <div class="card-header">
+                    <h5 class="mb-0"><i class="fas fa-book me-2"></i>Course Reports</h5>
+                </div>
+                <div class="card-body">
+                    <button class="btn btn-custom mb-3" onclick="generateCourseReport()"><i class="fas fa-sync-alt me-2"></i>Generate Course Report</button>
+                    <div id="courseReportData">Click to generate course report.</div>
+                </div>
+            </div>
+
+            <!-- Staff Reports -->
+            <div class="card report-section" id="staffReport">
+                <div class="card-header">
+                    <h5 class="mb-0"><i class="fas fa-user-tie me-2"></i>Staff Reports</h5>
+                </div>
+                <div class="card-body">
+                    <button class="btn btn-custom mb-3" onclick="generateStaffReport()"><i class="fas fa-sync-alt me-2"></i>Generate Staff Report</button>
+                    <div id="staffReportData">Click to generate staff report.</div>
+                </div>
+            </div>
+
+            <!-- System Overview Reports -->
+            <div class="card report-section" id="overviewReport">
+                <div class="card-header">
+                    <h5 class="mb-0"><i class="fas fa-chart-pie me-2"></i>System Overview</h5>
+                </div>
+                <div class="card-body">
+                    <button class="btn btn-custom mb-3" onclick="generateOverviewReport()"><i class="fas fa-sync-alt me-2"></i>Generate Overview Report</button>
+                    <div id="overviewReportData">Click to generate overview report.</div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Bootstrap JS -->
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+    <!-- Custom JS -->
+    <script src="report.js"></script>
+</body>
+</html>

@@ -1,0 +1,294 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Admin Dashboard - Bethel College</title>
+    <!-- Bootstrap CSS -->
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <!-- Font Awesome -->
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet">
+    <!-- Animate.css -->
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/animate.css/4.1.1/animate.min.css" rel="stylesheet">
+    <!-- Custom CSS -->
+    <link href="admindash.css" rel="stylesheet">
+</head>
+<body>
+    <!-- Navigation -->
+    <nav class="navbar navbar-expand-lg">
+        <div class="container-fluid">
+            <a class="navbar-brand" href="#"><i class="fas fa-graduation-cap me-2"></i>Bethel College</a>
+        <div class="navbar-nav ms-auto">
+                <a class="nav-link" href="../Admindashboard/Adminusers/users.html"><i class="fas fa-users me-1"></i>Manage Users</a>
+                <a class="nav-link" href="../Admindashboard/Addcourses/courses.html"><i class="fas fa-book me-1"></i>Manage Courses</a>
+                <a class="nav-link" href="#applications" id="navApplicationsLink"><i class="fas fa-file-alt me-1"></i>Manage Applications</a>
+                <a class="nav-link" href="../Report/report.html"><i class="fas fa-chart-bar me-1"></i>Reports</a>
+                <button class="btn logout-btn" id="logoutBtn"><i class="fas fa-sign-out-alt me-1"></i>Logout</button>
+            </div>
+        </div>
+    </nav>
+
+    <div class="dashboard-container">
+        <div class="dashboard-header">
+            <h1><i class="fas fa-crown me-2"></i>Admin Dashboard</h1>
+            <p>Welcome back! Manage the school system efficiently</p>
+        </div>
+        <div class="dashboard-body">
+            <!-- Welcome Card -->
+            <div class="card">
+                <div class="card-header">
+                    <h5 class="mb-0"><i class="fas fa-welcome-wagon me-2"></i>Welcome, Admin!</h5>
+                </div>
+                <div class="card-body">
+                    <p class="lead">Oversee user management, generate reports, and configure system settings from here.</p>
+                    <button class="btn btn-custom"><i class="fas fa-arrow-right me-2"></i>Get Started</button>
+                </div>
+            </div>
+
+            <!-- Quick Actions -->
+            <div class="row">
+                <div class="col-md-3">
+                    <div class="card text-center">
+                        <div class="card-body">
+                            <i class="fas fa-users icon-large"></i>
+                            <h5>Manage Users</h5>
+                            <p class="text-muted">Add, edit, or remove students and staff</p>
+                            <a href="../Admindashboard/Adminusers/users.html" class="btn btn-custom">Manage Users</a>
+                        </div>
+                    </div>
+                </div>
+                <div class="col-md-3">
+                    <div class="card text-center">
+                        <div class="card-body">
+                            <i class="fas fa-user-plus icon-large"></i>
+                            <h5>Add Staff</h5>
+                            <p class="text-muted">Register new staff members</p>
+                            <a href="../Admindashboard/Addstaff/staff.html" class="btn btn-custom">Add Staff</a>
+                        </div>
+                    </div>
+                </div>
+                <div class="col-md-3">
+                    <div class="card text-center">
+                        <div class="card-body">
+                            <i class="fas fa-book icon-large"></i>
+                            <h5>Manage Courses</h5>
+                            <p class="text-muted">Add, edit, or delete courses</p>
+                            <a href="../Admindashboard/Addcourses/courses.html" class="btn btn-custom">Manage Courses</a>
+                        </div>
+                    </div>
+                </div>
+                <div class="col-md-3">
+                    <div class="card text-center">
+                        <div class="card-body">
+                            <i class="fas fa-chart-bar icon-large"></i>
+                            <h5>Reports</h5>
+                            <p class="text-muted">View analytics and generate reports</p>
+                            <a href="../Report/report.html" class="btn btn-custom">View Reports</a>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- System Overview -->
+            <div class="card">
+                <div class="card-header">
+                    <h5 class="mb-0"><i class="fas fa-tachometer-alt me-2"></i>System Overview</h5>
+                </div>
+                <div class="card-body">
+                    <div class="row" id="systemOverview">
+                        <div class="col-md-3">
+                            <h4 class="text-primary" id="totalStudents">Loading...</h4>
+                            <p class="text-muted">Total Students</p>
+                        </div>
+                        <div class="col-md-3">
+                            <h4 class="text-success" id="activeCourses">Loading...</h4>
+                            <p class="text-muted">Active Courses</p>
+                        </div>
+                        <div class="col-md-3">
+                            <h4 class="text-warning" id="staffMembers">Loading...</h4>
+                            <p class="text-muted">Staff Members</p>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Manage Users Section -->
+            <div class="card" id="users" style="display: none;">
+                <div class="card-header">
+                    <h5 class="mb-0"><i class="fas fa-users me-2"></i>Manage Users</h5>
+                </div>
+                <div class="card-body">
+                    <button class="btn btn-custom mb-3" onclick="loadStudents()"><i class="fas fa-sync-alt me-2"></i>Load Students</button>
+                    <div id="studentsList">Click to load students data.</div>
+                </div>
+            </div>
+
+            <!-- Reports Section -->
+            <div class="card" id="reports" style="display: none;">
+                <div class="card-header">
+                    <h5 class="mb-0"><i class="fas fa-chart-bar me-2"></i>Reports</h5>
+                </div>
+                <div class="card-body">
+                    <button class="btn btn-custom mb-3" onclick="loadReports()"><i class="fas fa-sync-alt me-2"></i>Generate Reports</button>
+                    <div id="reportsData">Click to generate reports.</div>
+                </div>
+            </div>
+
+            <!-- Settings Section -->
+            <div class="card" id="settings" style="display: none;">
+                <div class="card-header">
+                    <h5 class="mb-0"><i class="fas fa-cog me-2"></i>Settings</h5>
+                </div>
+                <div class="card-body">
+                    <button class="btn btn-custom mb-3" onclick="loadSettings()"><i class="fas fa-sync-alt me-2"></i>Load Settings</button>
+                    <div id="settingsData">Click to load settings.</div>
+                </div>
+            </div>
+
+            <!-- Manage Courses Section -->
+            <div class="card" id="courses" style="display: none;">
+                <div class="card-header">
+                    <h5 class="mb-0"><i class="fas fa-book me-2"></i>Manage Courses</h5>
+                </div>
+                <div class="card-body">
+                    <button class="btn btn-custom mb-3" onclick="loadCourses()"><i class="fas fa-sync-alt me-2"></i>Load Courses</button>
+                    <button class="btn btn-custom mb-3" onclick="showAddCourseForm()"><i class="fas fa-plus me-2"></i>Add Course</button>
+                    <div id="coursesList">Click to load courses data.</div>
+                </div>
+            </div>
+                <!-- Manage Applications Section -->
+                <div class="card" id="applications" style="display: none;">
+                    <div class="card-header">
+                        <h5 class="mb-0"><i class="fas fa-file-alt me-2"></i>Applications</h5>
+                    </div>
+                    <div class="card-body">
+                        <div class="d-flex justify-content-between mb-3">
+                            <div>
+                                <select id="applicationStatusFilter" class="form-select form-select-sm" style="width:220px">
+                                    <option value="all">All statuses</option>
+                                    <option value="Pending">Pending</option>
+                                    <option value="Under Review">Under Review</option>
+                                    <option value="Approved">Approved</option>
+                                    <option value="Rejected">Rejected</option>
+                                    <option value="Accepted">Accepted</option>
+                                </select>
+                            </div>
+                            <div>
+                                <button class="btn btn-custom btn-sm" id="refreshApplicationsBtn"><i class="fas fa-sync me-1"></i>Refresh</button>
+                            </div>
+                        </div>
+
+                        <div id="applicationsContainer">
+                            <div class="table-responsive">
+                                <table class="table table-hover" id="applicationsTable">
+                                    <thead>
+                                        <tr>
+                                            <th>Applicant</th>
+                                            <th>Email</th>
+                                            <th>Course</th>
+                                            <th>Status</th>
+                                            <th>Submitted</th>
+                                            <th>Actions</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody id="applicationsTbody">
+                                        <!-- Applications will be rendered here -->
+                                    </tbody>
+                                </table>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Application Details / Status Modal -->
+                <div class="modal fade" id="applicationModal" tabindex="-1" aria-labelledby="applicationModalLabel" aria-hidden="true">
+                    <div class="modal-dialog modal-lg">
+                        <div class="modal-content">
+                            <div class="modal-header">
+                                <h5 class="modal-title" id="applicationModalLabel">Application Details</h5>
+                                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                            </div>
+                            <div class="modal-body" id="applicationModalBody">
+                                <!-- Details populated by JS -->
+                                <div id="applicationDetails"></div>
+                                <hr>
+                                <div class="mb-3">
+                                    <label for="adminStatusSelect" class="form-label">Update Status</label>
+                                    <select id="adminStatusSelect" class="form-select">
+                                        <option value="Pending">Pending</option>
+                                        <option value="Under Review">Under Review</option>
+                                        <option value="Approved">Approved</option>
+                                        <option value="Rejected">Rejected</option>
+                                        <option value="Accepted">Accepted</option>
+                                    </select>
+                                </div>
+                                <div class="mb-3">
+                                    <label for="adminRemarks" class="form-label">Remarks (optional)</label>
+                                    <textarea id="adminRemarks" class="form-control" rows="3"></textarea>
+                                </div>
+                            </div>
+                            <div class="modal-footer">
+                                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Close</button>
+                                <button type="button" class="btn btn-custom" id="saveApplicationStatusBtn">Save Status</button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+        </div>
+    </div>
+
+    <!-- Add/Edit Course Modal -->
+    <div class="modal fade" id="courseModal" tabindex="-1" aria-labelledby="courseModalLabel" aria-hidden="true">
+        <div class="modal-dialog">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h5 class="modal-title" id="courseModalLabel">Add/Edit Course</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+                    <form id="courseForm">
+                        <div class="mb-3">
+                            <label for="courseId" class="form-label">Course ID</label>
+                            <input type="text" class="form-control" id="courseId" required>
+                        </div>
+                        <div class="mb-3">
+                            <label for="courseName" class="form-label">Name</label>
+                            <input type="text" class="form-control" id="courseName" required>
+                        </div>
+                        <div class="mb-3">
+                            <label for="courseDescription" class="form-label">Description</label>
+                            <textarea class="form-control" id="courseDescription" rows="3"></textarea>
+                        </div>
+                        <div class="mb-3">
+                            <label for="courseInstructor" class="form-label">Instructor</label>
+                            <input type="text" class="form-control" id="courseInstructor" required>
+                        </div>
+                        <div class="mb-3">
+                            <label for="courseMaxStudents" class="form-label">Max Students</label>
+                            <input type="number" class="form-control" id="courseMaxStudents" required>
+                        </div>
+                        <div class="mb-3">
+                            <label for="courseDuration" class="form-label">Duration</label>
+                            <input type="text" class="form-control" id="courseDuration" required>
+                        </div>
+                        <div class="mb-3">
+                            <label for="courseSchedule" class="form-label">Schedule</label>
+                            <input type="text" class="form-control" id="courseSchedule" required>
+                        </div>
+                        <input type="hidden" id="courseIdHidden">
+                    </form>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Close</button>
+                    <button type="button" class="btn btn-custom" onclick="saveCourse()">Save Course</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Bootstrap JS -->
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+    <!-- Custom JS -->
+    <script src="admindash.js"></script>
+</body>
+</html>

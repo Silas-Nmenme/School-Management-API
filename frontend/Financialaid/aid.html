@@ -1,0 +1,288 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Financial Aid - Bethel College</title>
+    <!-- Bootstrap CSS -->
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <!-- Font Awesome -->
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet">
+    <!-- Animate.css -->
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/animate.css/4.1.1/animate.min.css" rel="stylesheet">
+    <!-- Custom CSS -->
+    <link href="aid.css" rel="stylesheet">
+</head>
+<body>
+     <!-- Navigation -->
+    <nav class="navbar navbar-expand-lg navbar-light">
+        <div class="container">
+            <a class="navbar-brand" href="home/home.html"><i class="fas fa-graduation-cap me-2"></i>Bethel College</a>
+            <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbarNav" aria-controls="navbarNav" aria-expanded="false" aria-label="Toggle navigation">
+                <span class="navbar-toggler-icon"></span>
+            </button>
+            <div class="collapse navbar-collapse" id="navbarNav">
+                <ul class="navbar-nav me-auto">
+                    <li class="nav-item">
+                        <a class="nav-link" href="home/home.html#home">Home</a>
+                    </li>
+                    <li class="nav-item">
+                        <a class="nav-link" href="home/home.html#features">Features</a>
+                    </li>
+                    <li class="nav-item">
+                        <a class="nav-link" href="home/home.html#programs">Programs</a>
+                    </li>
+                    <li class="nav-item">
+                        <a class="nav-link" href="home/home.html#about">About</a>
+                    </li>
+                    <li class="nav-item">
+                        <a class="nav-link" href="home/home.html#contact">Contact</a>
+                    </li>
+                </ul>
+                <div class="dropdown">
+                    <button class="btn btn-outline-primary dropdown-toggle" type="button" id="accountDropdown" data-bs-toggle="dropdown" aria-expanded="false">
+                        <i class="fas fa-user me-1"></i>Account
+                    </button>
+                    <ul class="dropdown-menu" aria-labelledby="accountDropdown">
+                        <li><a class="dropdown-item" href="login.html"><i class="fas fa-sign-in-alt me-2"></i>Student Login</a></li>
+                        <li><a class="dropdown-item" href="register.html"><i class="fas fa-user-plus me-2"></i>Register</a></li>
+                        <li><hr class="dropdown-divider"></li>
+                        <li><a class="dropdown-item" href="login.html"><i class="fas fa-crown me-2"></i>Admin Login</a></li>
+                    </ul>
+                </div>
+            </div>
+        </div>
+    </nav>
+
+    <!-- Hero Section -->
+    <section class="hero-section">
+        <div class="container">
+            <h1 class="hero-title animate__animated animate__fadeInUp">Financial Aid</h1>
+            <p class="hero-subtitle animate__animated animate__fadeInUp animate__delay-1s">Making education accessible for every student</p>
+            <a href="../Applynow/apply.html" class="btn btn-primary animate__animated animate__fadeInUp animate__delay-2s">Apply Now</a>
+        </div>
+    </section>
+
+    <!-- Types of Financial Aid Section -->
+    <section class="content-section">
+        <div class="container">
+            <h2 class="text-center mb-5 animate__animated animate__fadeInUp">Types of Financial Aid</h2>
+            <div class="row">
+                <div class="col-md-6 col-lg-4">
+                    <div class="aid-card animate__animated animate__fadeInUp">
+                        <i class="fas fa-gift aid-icon"></i>
+                        <div class="aid-type">Scholarships</div>
+                        <div class="aid-description">Merit-based awards based on academic achievement, leadership, and talents. No repayment required.</div>
+                        <ul class="list-unstyled text-start">
+                            <li><i class="fas fa-check text-success me-2"></i>Academic Excellence Scholarship: $5,000/year</li>
+                            <li><i class="fas fa-check text-success me-2"></i>Leadership Award: $3,000/year</li>
+                            <li><i class="fas fa-check text-success me-2"></i>Departmental Scholarships available</li>
+                        </ul>
+                    </div>
+                </div>
+                <div class="col-md-6 col-lg-4">
+                    <div class="aid-card animate__animated animate__fadeInUp animate__delay-1s">
+                        <i class="fas fa-hand-holding-usd aid-icon"></i>
+                        <div class="aid-type">Grants</div>
+                        <div class="aid-description">Need-based aid that doesn't need to be repaid. Based on financial need determined by FAFSA.</div>
+                        <ul class="list-unstyled text-start">
+                            <li><i class="fas fa-check text-success me-2"></i>Pell Grant: Up to $7,395/year</li>
+                            <li><i class="fas fa-check text-success me-2"></i>Bethel Need-Based Grant: $2,000-$10,000/year</li>
+                            <li><i class="fas fa-check text-success me-2"></i>State Grants available</li>
+                        </ul>
+                    </div>
+                </div>
+                <div class="col-md-6 col-lg-4">
+                    <div class="aid-card animate__animated animate__fadeInUp animate__delay-2s">
+                        <i class="fas fa-university aid-icon"></i>
+                        <div class="aid-type">Loans</div>
+                        <div class="aid-description">Low-interest federal loans with flexible repayment options. Subsidized loans don't accrue interest while in school.</div>
+                        <ul class="list-unstyled text-start">
+                            <li><i class="fas fa-check text-success me-2"></i>Federal Direct Subsidized: 4.53% interest</li>
+                            <li><i class="fas fa-check text-success me-2"></i>Federal Direct Unsubsidized: 5.05% interest</li>
+                            <li><i class="fas fa-check text-success me-2"></i>PLUS Loans for parents</li>
+                        </ul>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- FAFSA and Application Process Section -->
+    <section class="content-section" style="background: #f8f9fa;">
+        <div class="container">
+            <h2 class="text-center mb-5 animate__animated animate__fadeInUp">How to Apply for Financial Aid</h2>
+            <div class="row align-items-center">
+                <div class="col-md-6">
+                    <img src="https://images.unsplash.com/photo-1523050854058-8df90110c9f1?ixlib=rb-4.0.3&auto=format&fit=crop&w=600&q=80" alt="Financial Aid Application" class="img-fluid rounded shadow animate__animated animate__fadeInLeft">
+                </div>
+                <div class="col-md-6">
+                    <h3 class="animate__animated animate__fadeInRight">FAFSA - Free Application for Federal Student Aid</h3>
+                    <p class="lead animate__animated animate__fadeInRight animate__delay-1s">The FAFSA is the first step in applying for federal, state, and institutional financial aid. It's free and determines your eligibility for grants, loans, and work-study.</p>
+                    <div class="row animate__animated animate__fadeInRight animate__delay-2s">
+                        <div class="col-12">
+                            <h5>Key Deadlines</h5>
+                            <ul class="list-unstyled">
+                                <li><i class="fas fa-calendar-alt me-2 text-primary"></i>FAFSA Opens: October 1</li>
+                                <li><i class="fas fa-calendar-alt me-2 text-primary"></i>Priority Deadline: March 1</li>
+                                <li><i class="fas fa-calendar-alt me-2 text-primary"></i>Bethel Scholarship Deadline: February 15</li>
+                            </ul>
+                        </div>
+                    </div>
+                    <a href="https://studentaid.gov/h/apply-for-aid/fafsa" target="_blank" rel="noopener" class="btn btn-primary mt-3">Start FAFSA Application</a>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- Aid Statistics Section -->
+    <section class="content-section">
+        <div class="container">
+            <h2 class="text-center mb-5 animate__animated animate__fadeInUp">Financial Aid at Bethel College</h2>
+            <div class="row text-center">
+                <div class="col-md-3">
+                    <div class="stat-number animate__animated animate__fadeInUp">$15M</div>
+                    <div class="stat-label">Awarded Annually</div>
+                </div>
+                <div class="col-md-3">
+                    <div class="stat-number animate__animated animate__fadeInUp animate__delay-1s">95%</div>
+                    <div class="stat-label">Students Receive Aid</div>
+                </div>
+                <div class="col-md-3">
+                    <div class="stat-number animate__animated animate__fadeInUp animate__delay-2s">$25,000</div>
+                    <div class="stat-label">Average Aid Package</div>
+                </div>
+                <div class="col-md-3">
+                    <div class="stat-number animate__animated animate__fadeInUp animate__delay-3s">50%</div>
+                    <div class="stat-label">Merit Scholarships</div>
+                </div>
+            </div>
+            <div class="row mt-5">
+                <div class="col-md-8 mx-auto">
+                    <div class="aid-card animate__animated animate__fadeInUp animate__delay-4s">
+                        <h4>Net Price Calculator</h4>
+                        <p class="text-muted">Estimate your personalized financial aid package and net cost of attendance using our official calculator.</p>
+                        <a href="#" class="btn btn-primary">Launch Calculator</a>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- Work-Study and Other Opportunities Section -->
+    <section class="content-section" style="background: #f8f9fa;">
+        <div class="container">
+            <h2 class="text-center mb-5 animate__animated animate__fadeInUp">Work-Study & Other Opportunities</h2>
+            <div class="row">
+                <div class="col-md-6">
+                    <div class="aid-card animate__animated animate__fadeInUp">
+                        <i class="fas fa-briefcase aid-icon"></i>
+                        <h4>Federal Work-Study</h4>
+                        <p class="text-muted">Earn money for education expenses through part-time employment on or off campus. Average earnings: $2,500/year.</p>
+                        <ul class="list-unstyled">
+                            <li><i class="fas fa-check text-success me-2"></i>Flexible hours around class schedule</li>
+                            <li><i class="fas fa-check text-success me-2"></i>Positions in various departments</li>
+                            <li><i class="fas fa-check text-success me-2"></i>Community service opportunities</li>
+                        </ul>
+                    </div>
+                </div>
+                <div class="col-md-6">
+                    <div class="aid-card animate__animated animate__fadeInUp animate__delay-1s">
+                        <i class="fas fa-users aid-icon"></i>
+                        <h4>Scholarship Search</h4>
+                        <p class="text-muted">Explore additional scholarships from private organizations, corporations, and community sources.</p>
+                        <ul class="list-unstyled">
+                            <li><i class="fas fa-check text-success me-2"></i>Local business scholarships</li>
+                            <li><i class="fas fa-check text-success me-2"></i>National merit awards</li>
+                            <li><i class="fas fa-check text-success me-2"></i>Minority and first-generation student awards</li>
+                        </ul>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- Contact Section -->
+    <section class="content-section">
+        <div class="container">
+            <h2 class="text-center mb-5 animate__animated animate__fadeInUp">Financial Aid Office</h2>
+            <div class="row">
+                <div class="col-md-6">
+                    <h4>Get Personalized Assistance</h4>
+                    <div class="mb-3">
+                        <i class="fas fa-phone me-3"></i>
+                        <strong>Phone:</strong> (123) 456-7892
+                    </div>
+                    <div class="mb-3">
+                        <i class="fas fa-envelope me-3"></i>
+                        <strong>Email:</strong> finaid@bethelcollege.edu
+                    </div>
+                    <div class="mb-3">
+                        <i class="fas fa-clock me-3"></i>
+                        <strong>Hours:</strong> Mon-Fri 8:00 AM - 5:00 PM
+                    </div>
+                    <div class="mb-3">
+                        <i class="fas fa-map-marker-alt me-3"></i>
+                        <strong>Location:</strong> Financial Aid Office, Student Services Building
+                    </div>
+                    <a href="#" class="btn btn-primary">Schedule Appointment</a>
+                </div>
+                <div class="col-md-6">
+                    <h4>Important Resources</h4>
+                    <ul class="list-unstyled">
+                        <li><i class="fas fa-file-alt me-2 text-primary"></i><a href="#" class="text-decoration-none">FAFSA Worksheet</a></li>
+                        <li><i class="fas fa-file-alt me-2 text-primary"></i><a href="#" class="text-decoration-none">Scholarship Application Guide</a></li>
+                        <li><i class="fas fa-file-alt me-2 text-primary"></i><a href="#" class="text-decoration-none">Cost of Attendance Breakdown</a></li>
+                        <li><i class="fas fa-file-alt me-2 text-primary"></i><a href="#" class="text-decoration-none">Verification Process</a></li>
+                    </ul>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- Footer -->
+    <footer class="footer">
+        <div class="container">
+            <div class="row">
+                <div class="col-md-4">
+                    <h5>Bethel College</h5>
+                    <p>Excellence in Education, Innovation in Learning. Empowering minds, shaping futures since 2005.</p>
+                    <div class="social-links mt-3">
+                        <a href="#" class="me-3"><i class="fab fa-facebook-f"></i></a>
+                        <a href="#" class="me-3"><i class="fab fa-twitter"></i></a>
+                        <a href="#" class="me-3"><i class="fab fa-instagram"></i></a>
+                        <a href="#" class="me-3"><i class="fab fa-linkedin-in"></i></a>
+                    </div>
+                </div>
+                <div class="col-md-4">
+                    <h5>Quick Links</h5>
+                    <ul class="footer-links">
+                        <li><a href="../Studentdashboard/home.html#home">Home</a></li>
+                        <li><a href="../Studentdashboard/home.html#features">Why Choose Us</a></li>
+                        <li><a href="../Studentdashboard/home.html#programs">Academic Programs</a></li>
+                        <li><a href="../Studentdashboard/home.html#about">About</a></li>
+                        <li><a href="../Studentdashboard/home.html#contact">Contact</a></li>
+                    </ul>
+                </div>
+                <div class="col-md-4">
+                    <h5>Admissions</h5>
+                    <ul class="footer-links">
+                        <li><a href="../Applynow/apply.html">Apply Now</a></li>
+                        <li><a href="../Tuitionfees/fees.html">Tuition & Fees</a></li>
+                        <li><a href="../Financialaid/aid.html">Financial Aid</a></li>
+                        <li><a href="../Visitcampus/campus.html">Visit Campus</a></li>
+                        <li><a href="../Studentlife/life.html">Student Life</a></li>
+                    </ul>
+                </div>
+            </div>
+            <hr style="border-color: rgba(255,255,255,0.1); margin: 30px 0;">
+            <p class="mb-0" style="color: #9ca3af;">&copy; <span class="current-year">2026</span> Bethel College. All rights reserved.</p>
+        </div>
+    </footer>
+
+    <!-- Bootstrap JS -->
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+    <!-- Custom JS -->
+    <script src="aid.js"></script>
+</body>
+</html>
