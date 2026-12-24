@@ -1,6 +1,14 @@
 const express = require('express');
 const { isAuthenticated, requireRole } = require('../middlewares/isAuth');
-const { registerTenant, listTenants, updateTenantStatus } = require('../controller/tenants.controller');
+const {
+  registerTenant,
+  listTenants,
+  updateTenantStatus,
+  provisionSchoolAdmin,
+  getTenantSubscription,
+  updateTenantSubscription,
+  listTenantMemberships
+} = require('../controller/tenants.controller');
 
 const router = express.Router();
 
@@ -16,6 +24,30 @@ router.patch(
   isAuthenticated,
   requireRole('superadmin'),
   updateTenantStatus
+);
+router.post(
+  '/platform/:tenantId/admin',
+  isAuthenticated,
+  requireRole('superadmin'),
+  provisionSchoolAdmin
+);
+router.get(
+  '/platform/:tenantId/subscription',
+  isAuthenticated,
+  requireRole('superadmin'),
+  getTenantSubscription
+);
+router.patch(
+  '/platform/:tenantId/subscription',
+  isAuthenticated,
+  requireRole('superadmin'),
+  updateTenantSubscription
+);
+router.get(
+  '/platform/:tenantId/memberships',
+  isAuthenticated,
+  requireRole('superadmin'),
+  listTenantMemberships
 );
 
 module.exports = router;

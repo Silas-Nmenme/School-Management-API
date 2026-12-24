@@ -3,6 +3,8 @@ const assert = require('node:assert/strict');
 const jwt = require('jsonwebtoken');
 const { isAuthenticated, requireRole } = require('../src/middlewares/isAuth');
 const { tenantFilter } = require('../src/middlewares/tenant');
+const { requireFeature } = require('../src/middlewares/subscription');
+const TenantMembership = require('../src/models/tenant-membership.schema');
 
 test('isAuthenticated rejects missing authorization header', () => {
   const req = { headers: {} };
@@ -79,6 +81,35 @@ test('tenantFilter adds the resolved tenant to query filters', () => {
 
 test('tenantFilter preserves filters when no tenant is resolved', () => {
   assert.deepEqual(tenantFilter({}, { status: 'active' }), { status: 'active' });
+});
+
+test('requireFeature allows a subscribed feature', () => {
+  const req = { subscription: { features: ['exams', 'attendance'] } };
+  const res = {};
+  let called = false;
+  requireFeature('exams')(req, res, () => { called = true; });
+  assert.equal(called, true);
+});
+
+test('requireFeature rejects an unavailable feature', () => {
+  const req = { subscription: { features: ['attendance'] } };
+  const res = {
+    statusCode: 200,
+    status(code) { this.statusCode = code; return this; },
+    json(payload) { this.payload = payload; return this; }
+  };
+  requireFeature('exams')(req, res, () => assert.fail('next should not be called'));
+  assert.equal(res.statusCode, 403);
+});
+
+test('tenant membership enforces unique tenant and user identity', () => {
+  const indexes = TenantMembership.schema.indexes();
+  assert.ok(indexes.some(([fields, options]) =>
+    fields.tenant === 1 &&
+    fields.userModel === 1 &&
+    fields.user === 1 &&
+    options.unique === true
+  ));
 });
 
 test('requireRole accepts an allowed role', () => {

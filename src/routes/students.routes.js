@@ -2,14 +2,15 @@ const express = require('express');
 const {  registerStudent, loginStudent, forgetPassword, verifyOtp, resetPassword, logoutStudent, getStudentCount, getProfile, updateProfile, getCourses, getGrades, getExams, getRecentActivity, registerForCourse, unregisterForCourse, registerForExams, clearExamRegistrations, getLibraryResources, submitSupportRequest } = require('../controller/students.controller.js');
 const { isAuthenticated } = require('../middlewares/isAuth.js');
 const { requireRole } = require('../middlewares/isAuth.js');
+const { requireActiveSubscription, requireResourceLimit } = require('../middlewares/subscription');
 const router = express.Router();
 
 const studentOnly = [isAuthenticated, requireRole('student')];
 
 
 
-router.post('/register', registerStudent);
-router.post('/login', loginStudent);
+router.post('/register', requireActiveSubscription, requireResourceLimit('students'), registerStudent);
+router.post('/login', requireActiveSubscription, loginStudent);
 router.post('/forget-password', forgetPassword);
 router.post('/verify-otp', verifyOtp);
 router.put('/reset-password/:studentId', resetPassword);

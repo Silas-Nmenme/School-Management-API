@@ -16,6 +16,8 @@ const visitRoutes = require('./src/routes/visit.routes.js');
 const supportRoutes = require('./src/routes/support.routes.js');
 const staffRoutes = require('./src/routes/staff.routes.js');
 const tenantRoutes = require('./src/routes/tenant.routes.js');
+const academicsRoutes = require('./src/routes/academics.routes.js');
+const lmsRoutes = require('./src/routes/lms.routes.js');
 const { resolveTenant } = require('./src/middlewares/tenant.js');
 const { getAllStudents, getAllCourses } = require('./src/controller/admins.controller.js');
 const { isAuthenticated } = require('./src/middlewares/isAuth.js');
@@ -70,6 +72,8 @@ app.use('/api/visits', visitRoutes);
 app.use('/api/support', supportRoutes);
 app.use('/api/staff', staffRoutes);
 app.use('/api/tenants', tenantRoutes);
+app.use('/api/academics', academicsRoutes);
+app.use('/api/lms', lmsRoutes);
 
 app.use((req, res) => {
   res.status(404).json({ success: false, message: 'Route not found' });

@@ -10,24 +10,25 @@ const {
     adminLogin
 } = require('../controller/admins.controller.js');
 const {isAuthenticated, requireRole} = require('../middlewares/isAuth.js');
+const { requireActiveSubscription, requireResourceLimit } = require('../middlewares/subscription');
 
 const adminOnly = [isAuthenticated, requireRole('admin', 'superadmin')];
 const anyAdmin = [isAuthenticated, requireRole('admin', 'superadmin', 'moderator')];
 
 // Student Management Routes
-router.post('/add-student', ...adminOnly, addStudent);
+router.post('/add-student', ...adminOnly, requireActiveSubscription, requireResourceLimit('students'), addStudent);
 router.put('/edit-student/:id', ...adminOnly, editStudent);
 router.delete('/delete-student/:id', ...adminOnly, deleteStudent);
 router.get('/get-all-students', ...anyAdmin, getAllStudents);
 
 // Staff Management Routes
-router.post('/add-staff', ...adminOnly, addStaff);
+router.post('/add-staff', ...adminOnly, requireActiveSubscription, requireResourceLimit('staff'), addStaff);
 router.put('/edit-staff/:staffId', ...adminOnly, editStaff);
 router.delete('/delete-staff/:staffId', ...adminOnly, deleteStaff);
 router.get('/get-all-staff', ...anyAdmin, getAllStaff);
 
 // Course Management Routes
-router.post('/add-course', ...adminOnly, addCourse);
+router.post('/add-course', ...adminOnly, requireActiveSubscription, requireResourceLimit('courses'), addCourse);
 router.put('/edit-course/:courseId', ...adminOnly, editCourse);
 router.delete('/delete-course/:courseId', ...adminOnly, deleteCourse);
 router.get('/get-all-courses', ...anyAdmin, getAllCourses);
@@ -48,6 +49,6 @@ router.put('/applications/:applicationId/status', ...anyAdmin, updateApplication
 router.get('/applications/filter/:status', ...anyAdmin, getApplicationsByStatus);
 
 // Admin Authentication Routes
-router.post('/login', adminLogin);
+router.post('/login', requireActiveSubscription, adminLogin);
 
 module.exports = router;

@@ -1,5 +1,8 @@
 const Tenant = require('../models/tenant.schema');
 const Subscription = require('../models/subscription.schema');
+const Admin = require('../models/admin.schema');
+const TenantMembership = require('../models/tenant-membership.schema');
+const bcrypt = require('bcryptjs');
 
 const slugify = (value) => value
   .toLowerCase()
@@ -94,4 +97,136 @@ const updateTenantStatus = async (req, res) => {
   }
 };
 
-module.exports = { registerTenant, listTenants, updateTenantStatus };
+const provisionSchoolAdmin = async (req, res) => {
+  try {
+    const { tenantId } = req.params;
+    const { name, email, password, permissions = [] } = req.body;
+
+    if (!name || !email || !password) {
+      return res.status(400).json({
+        success: false,
+        message: 'Name, email, and password are required'
+      });
+    }
+    if (password.length < 8) {
+      return res.status(400).json({
+        success: false,
+        message: 'Password must be at least 8 characters'
+      });
+    }
+
+    const tenant = await Tenant.findById(tenantId);
+    if (!tenant) {
+      return res.status(404).json({ success: false, message: 'School not found' });
+    }
+
+    const existing = await Admin.findOne({ tenant: tenantId, email: email.toLowerCase().trim() });
+    if (existing) {
+      return res.status(409).json({ success: false, message: 'An admin already exists with this email' });
+    }
+
+    const admin = await Admin.create({
+      tenant: tenantId,
+      name,
+      email,
+      password: await bcrypt.hash(password, 12),
+      role: 'admin',
+      isActive: true
+    });
+
+    await TenantMembership.create({
+      tenant: tenantId,
+      user: admin._id,
+      userModel: 'Admin',
+      role: 'school_admin',
+      permissions
+    });
+
+    res.status(201).json({
+      success: true,
+      message: 'School administrator provisioned',
+      admin: {
+        id: admin._id,
+        name: admin.name,
+        email: admin.email,
+        role: admin.role
+      }
+    });
+  } catch (error) {
+    console.error('School admin provisioning error:', error);
+    res.status(500).json({ success: false, message: 'Failed to provision school administrator' });
+  }
+};
+
+const getTenantSubscription = async (req, res) => {
+  try {
+    const subscription = await Subscription.findOne({ tenant: req.params.tenantId });
+    if (!subscription) {
+      return res.status(404).json({ success: false, message: 'Subscription not found' });
+    }
+    res.status(200).json({ success: true, subscription });
+  } catch (error) {
+    console.error('Subscription fetch error:', error);
+    res.status(500).json({ success: false, message: 'Failed to fetch subscription' });
+  }
+};
+
+const updateTenantSubscription = async (req, res) => {
+  try {
+    const allowedPlans = ['trial', 'basic', 'standard', 'premium', 'enterprise'];
+    const allowedStatuses = ['trial', 'active', 'past_due', 'cancelled', 'expired'];
+    const { plan, status, limits, features, trialEndsAt, currentPeriodEndsAt } = req.body;
+
+    if (plan && !allowedPlans.includes(plan)) {
+      return res.status(400).json({ success: false, message: 'Invalid subscription plan' });
+    }
+    if (status && !allowedStatuses.includes(status)) {
+      return res.status(400).json({ success: false, message: 'Invalid subscription status' });
+    }
+
+    const updates = {};
+    if (plan) updates.plan = plan;
+    if (status) updates.status = status;
+    if (limits) updates.limits = limits;
+    if (features) updates.features = features;
+    if (trialEndsAt) updates.trialEndsAt = new Date(trialEndsAt);
+    if (currentPeriodEndsAt) updates.currentPeriodEndsAt = new Date(currentPeriodEndsAt);
+
+    const subscription = await Subscription.findOneAndUpdate(
+      { tenant: req.params.tenantId },
+      updates,
+      { new: true, runValidators: true }
+    );
+    if (!subscription) {
+      return res.status(404).json({ success: false, message: 'Subscription not found' });
+    }
+
+    res.status(200).json({ success: true, subscription });
+  } catch (error) {
+    console.error('Subscription update error:', error);
+    res.status(500).json({ success: false, message: 'Failed to update subscription' });
+  }
+};
+
+const listTenantMemberships = async (req, res) => {
+  try {
+    const memberships = await TenantMembership.find({ tenant: req.params.tenantId })
+      .populate('user')
+      .sort({ createdAt: -1 })
+      .lean();
+    res.status(200).json({ success: true, memberships });
+  } catch (error) {
+    console.error('Membership list error:', error);
+    res.status(500).json({ success: false, message: 'Failed to fetch memberships' });
+  }
+};
+
+module.exports = {
+  registerTenant,
+  listTenants,
+  updateTenantStatus,
+  provisionSchoolAdmin,
+  getTenantSubscription,
+  updateTenantSubscription,
+  listTenantMemberships
+};
