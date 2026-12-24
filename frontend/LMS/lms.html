@@ -23,7 +23,15 @@
       <div class="col-lg-6">
         <div class="card">
           <div class="card-header"><h2 class="h6 mb-0">Course Materials</h2></div>
-          <div class="card-body" id="materials">Loading...</div>
+          <div class="card-body">
+            <form id="materialForm" class="row g-2 mb-3">
+              <div class="col-md-6"><input class="form-control" name="offering" placeholder="Course offering ID" required></div>
+              <div class="col-md-6"><input class="form-control" name="title" placeholder="Material title" required></div>
+              <div class="col-12"><input class="form-control" name="file" type="file" required></div>
+              <div class="col-12"><button class="btn btn-primary" type="submit">Upload material</button></div>
+            </form>
+            <div id="materials">Loading...</div>
+          </div>
         </div>
       </div>
     </div>

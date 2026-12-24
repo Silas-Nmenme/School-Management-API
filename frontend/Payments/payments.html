@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Payments</title>
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+  <link href="../css/design-system.css" rel="stylesheet">
+</head>
+<body>
+  <nav class="navbar navbar-dark bg-dark px-3"><span class="navbar-brand">Payments</span></nav>
+  <main class="container p-3 p-md-4" style="max-width:760px">
+    <div id="alert" class="alert d-none"></div>
+    <div class="card">
+      <div class="card-header"><h1 class="h5 mb-0">Pay an invoice</h1></div>
+      <div class="card-body">
+        <form id="paymentForm" class="row g-3">
+          <div class="col-md-6"><label class="form-label" for="invoiceId">Invoice ID</label><input id="invoiceId" class="form-control" name="invoiceId" required></div>
+          <div class="col-md-6"><label class="form-label" for="email">Email</label><input id="email" class="form-control" name="email" type="email" required></div>
+          <div class="col-md-12"><label class="form-label" for="provider">Provider</label><select id="provider" class="form-select" name="provider"><option value="paystack">Paystack</option><option value="flutterwave">Flutterwave</option></select></div>
+          <div class="col-12"><button class="btn btn-primary" type="submit">Continue to payment</button></div>
+        </form>
+      </div>
+    </div>
+  </main>
+  <script src="../js/api-client.js"></script>
+  <script src="./payments.js"></script>
+</body>
+</html>

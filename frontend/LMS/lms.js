@@ -41,3 +41,48 @@ document.addEventListener('DOMContentLoaded', () => {
   loadAssignments();
   loadMaterials();
 });
+
+document.getElementById('materialForm').addEventListener('submit', async (event) => {
+  event.preventDefault();
+  const form = event.currentTarget;
+  const data = new FormData(form);
+  const file = data.get('file');
+  if (!file || file.size === 0) {
+    showAlert('Choose a file.');
+    return;
+  }
+  try {
+    const presigned = await SchoolApi.request('/files/presign', {
+      method: 'POST',
+      body: JSON.stringify({
+        purpose: 'course-material',
+        originalName: file.name,
+        mimeType: file.type || 'application/octet-stream',
+        sizeBytes: file.size
+      })
+    });
+    const uploadResponse = await fetch(presigned.uploadUrl, {
+      method: 'PUT',
+      headers: { 'Content-Type': file.type || 'application/octet-stream' },
+      body: file
+    });
+    if (!uploadResponse.ok) throw new Error('Object upload failed');
+    await SchoolApi.request(`/files/${presigned.assetId}/confirm`, { method: 'PATCH' });
+    await SchoolApi.request('/lms/materials', {
+      method: 'POST',
+      body: JSON.stringify({
+        offering: data.get('offering'),
+        title: data.get('title'),
+        fileKey: presigned.key,
+        mimeType: file.type || 'application/octet-stream',
+        sizeBytes: file.size,
+        visibility: 'enrolled'
+      })
+    });
+    showAlert('Course material uploaded.', 'success');
+    form.reset();
+    await loadMaterials();
+  } catch (error) {
+    showAlert(error.message);
+  }
+});

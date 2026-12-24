@@ -35,7 +35,7 @@ const staffSchema = new mongoose.Schema({
   role: {
     type: String,
     required: true,
-    enum: ['teacher', 'administrator', 'staff']
+    enum: ['teacher', 'administrator', 'staff', 'lecturer', 'finance', 'librarian']
   },
   department: {
     type: String,

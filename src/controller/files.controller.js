@@ -1,0 +1,93 @@
+const FileAsset = require('../models/file-asset.schema');
+const { tenantFilter } = require('../middlewares/tenant');
+const { createUploadUrl, createDownloadUrl, deleteObject } = require('../services/object-storage.service');
+
+const allowedPurposes = ['course-material', 'assignment-submission', 'profile', 'invoice', 'other'];
+const allowedMimeTypes = [
+  'application/pdf',
+  'image/jpeg',
+  'image/png',
+  'image/webp',
+  'text/plain',
+  'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+  'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+  'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+];
+
+const presignUpload = async (req, res) => {
+  try {
+    const { purpose, originalName, mimeType, sizeBytes } = req.body;
+    if (!purpose || !allowedPurposes.includes(purpose)) {
+      return res.status(400).json({ success: false, message: 'A valid file purpose is required' });
+    }
+    if (!originalName || !mimeType || !allowedMimeTypes.includes(mimeType)) {
+      return res.status(400).json({ success: false, message: 'Original name and an allowed MIME type are required' });
+    }
+    if (!Number.isFinite(Number(sizeBytes)) || Number(sizeBytes) <= 0 || Number(sizeBytes) > 25 * 1024 * 1024) {
+      return res.status(400).json({ success: false, message: 'File size must be between 1 byte and 25 MB' });
+    }
+
+    const { key, uploadUrl } = await createUploadUrl({
+      tenantId: req.tenantId,
+      purpose,
+      originalName,
+      mimeType
+    });
+
+    const ownerModel = req.auth.role === 'student' ? 'Student' : req.auth.role === 'staff' || req.auth.role === 'teacher' ? 'Staff' : 'Admin';
+    const asset = await FileAsset.create({
+      tenant: req.tenantId,
+      owner: req.auth.id,
+      ownerModel,
+      purpose,
+      key,
+      originalName,
+      mimeType,
+      sizeBytes: Number(sizeBytes),
+      status: 'pending'
+    });
+
+    res.status(201).json({ success: true, assetId: asset._id, key, uploadUrl, expiresIn: 900 });
+  } catch (error) {
+    console.error('Presigned upload error:', error);
+    res.status(500).json({ success: false, message: error.message || 'Failed to prepare file upload' });
+  }
+};
+
+const confirmUpload = async (req, res) => {
+  try {
+    const asset = await FileAsset.findOne(tenantFilter(req, { _id: req.params.assetId }));
+    if (!asset) return res.status(404).json({ success: false, message: 'File asset not found' });
+    asset.status = 'uploaded';
+    await asset.save();
+    res.status(200).json({ success: true, asset });
+  } catch (error) {
+    res.status(500).json({ success: false, message: 'Failed to confirm file upload' });
+  }
+};
+
+const getDownloadUrl = async (req, res) => {
+  try {
+    const asset = await FileAsset.findOne(tenantFilter(req, { _id: req.params.assetId, status: 'uploaded' }));
+    if (!asset) return res.status(404).json({ success: false, message: 'Uploaded file not found' });
+    const downloadUrl = await createDownloadUrl(asset.key);
+    res.status(200).json({ success: true, downloadUrl, expiresIn: 900 });
+  } catch (error) {
+    res.status(500).json({ success: false, message: 'Failed to create download URL' });
+  }
+};
+
+const deleteAsset = async (req, res) => {
+  try {
+    const asset = await FileAsset.findOne(tenantFilter(req, { _id: req.params.assetId }));
+    if (!asset) return res.status(404).json({ success: false, message: 'File asset not found' });
+    await deleteObject(asset.key);
+    asset.status = 'deleted';
+    await asset.save();
+    res.status(200).json({ success: true, message: 'File deleted' });
+  } catch (error) {
+    res.status(500).json({ success: false, message: 'Failed to delete file' });
+  }
+};
+
+module.exports = { presignUpload, confirmUpload, getDownloadUrl, deleteAsset };

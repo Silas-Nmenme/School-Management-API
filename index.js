@@ -18,6 +18,9 @@ const staffRoutes = require('./src/routes/staff.routes.js');
 const tenantRoutes = require('./src/routes/tenant.routes.js');
 const academicsRoutes = require('./src/routes/academics.routes.js');
 const lmsRoutes = require('./src/routes/lms.routes.js');
+const filesRoutes = require('./src/routes/files.routes.js');
+const paymentsRoutes = require('./src/routes/payments.routes.js');
+const examsRoutes = require('./src/routes/exams.routes.js');
 const { resolveTenant } = require('./src/middlewares/tenant.js');
 const { getAllStudents, getAllCourses } = require('./src/controller/admins.controller.js');
 const { isAuthenticated } = require('./src/middlewares/isAuth.js');
@@ -34,7 +37,12 @@ try {
 }
 
 // Middleware
-app.use(express.json({ limit: '1mb' }));
+app.use(express.json({
+  limit: '1mb',
+  verify: (req, res, buffer) => {
+    req.rawBody = buffer;
+  }
+}));
 app.use(morgan('dev'));
 app.use(resolveTenant);
 
@@ -80,6 +88,9 @@ app.use('/api/staff', staffRoutes);
 app.use('/api/tenants', tenantRoutes);
 app.use('/api/academics', academicsRoutes);
 app.use('/api/lms', lmsRoutes);
+app.use('/api/files', filesRoutes);
+app.use('/api/payments', paymentsRoutes);
+app.use('/api/exams', examsRoutes);
 
 app.use((req, res) => {
   res.status(404).json({ success: false, message: 'Route not found' });

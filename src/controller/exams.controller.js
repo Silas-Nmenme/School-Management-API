@@ -1,0 +1,160 @@
+const crypto = require('crypto');
+const Exam = require('../models/exam.schema');
+const ExamAttempt = require('../models/exam-attempt.schema');
+const ExamResult = require('../models/exam-result.schema');
+const CourseOffering = require('../models/course-offering.schema');
+const CourseRegistration = require('../models/course-registration.schema');
+const Student = require('../models/student.schema');
+const { tenantFilter } = require('../middlewares/tenant');
+
+const createExam = async (req, res) => {
+  try {
+    const { offering, title, instructions, startsAt, endsAt, durationMinutes, maxScore, status } = req.body;
+    if (!offering || !title || !startsAt || !endsAt || !durationMinutes || !maxScore) {
+      return res.status(400).json({ success: false, message: 'Offering, title, dates, duration, and maximum score are required' });
+    }
+    if (new Date(endsAt) <= new Date(startsAt)) {
+      return res.status(400).json({ success: false, message: 'Exam end time must be after start time' });
+    }
+    const offeringRecord = await CourseOffering.findOne(tenantFilter(req, { _id: offering }));
+    if (!offeringRecord) return res.status(404).json({ success: false, message: 'Course offering not found' });
+    const exam = await Exam.create({
+      tenant: req.tenantId,
+      offering,
+      title,
+      instructions,
+      startsAt,
+      endsAt,
+      durationMinutes,
+      maxScore,
+      status,
+      createdBy: req.auth.id
+    });
+    res.status(201).json({ success: true, exam });
+  } catch (error) {
+    if (error.code === 11000) return res.status(409).json({ success: false, message: 'Exam already exists for this offering' });
+    res.status(500).json({ success: false, message: 'Failed to create exam' });
+  }
+};
+
+const listExams = async (req, res) => {
+  const query = tenantFilter(req);
+  if (req.auth.role !== 'admin' && req.auth.role !== 'superadmin' && req.auth.role !== 'staff' && req.auth.role !== 'teacher') {
+    query.status = 'published';
+  }
+  if (req.query.offering) query.offering = req.query.offering;
+  const exams = await Exam.find(query).populate('offering').sort({ startsAt: 1 });
+  res.status(200).json({ success: true, exams });
+};
+
+const startExamAttempt = async (req, res) => {
+  try {
+    const exam = await Exam.findOne(tenantFilter(req, { _id: req.params.examId, status: 'published' }));
+    if (!exam) return res.status(404).json({ success: false, message: 'Published exam not found' });
+    const now = Date.now();
+    if (now < exam.startsAt.getTime() || now > exam.endsAt.getTime()) {
+      return res.status(400).json({ success: false, message: 'Exam is outside its scheduled window' });
+    }
+
+    const student = await Student.findOne(tenantFilter(req, { _id: req.auth.id }));
+    if (!student) return res.status(404).json({ success: false, message: 'Student not found' });
+    const registration = await CourseRegistration.findOne(tenantFilter(req, {
+      offering: exam.offering,
+      student: student._id,
+      status: 'registered'
+    }));
+    if (!registration) return res.status(403).json({ success: false, message: 'Student is not registered for this exam' });
+
+    const attempt = await ExamAttempt.findOneAndUpdate(
+      tenantFilter(req, { exam: exam._id, student: student._id }),
+      {
+        tenant: req.tenantId,
+        exam: exam._id,
+        student: student._id,
+        startedAt: new Date(),
+        status: 'in_progress'
+      },
+      { new: true, upsert: true, runValidators: true, setDefaultsOnInsert: true }
+    );
+    res.status(201).json({ success: true, attempt, durationMinutes: exam.durationMinutes, endsAt: exam.endsAt });
+  } catch (error) {
+    if (error.code === 11000) return res.status(409).json({ success: false, message: 'Exam attempt already exists' });
+    res.status(500).json({ success: false, message: 'Failed to start exam attempt' });
+  }
+};
+
+const submitExamAttempt = async (req, res) => {
+  try {
+    const attempt = await ExamAttempt.findOne(tenantFilter(req, {
+      _id: req.params.attemptId,
+      student: req.auth.id,
+      status: 'in_progress'
+    }));
+    if (!attempt) return res.status(404).json({ success: false, message: 'Active exam attempt not found' });
+    const exam = await Exam.findOne(tenantFilter(req, { _id: attempt.exam }));
+    if (!exam) return res.status(404).json({ success: false, message: 'Exam not found' });
+    const answers = req.body.answers || {};
+    const integrityHash = crypto.createHash('sha256')
+      .update(JSON.stringify(answers))
+      .digest('hex');
+
+    attempt.answers = answers;
+    attempt.integrityHash = integrityHash;
+    attempt.submittedAt = new Date();
+    attempt.status = 'submitted';
+    await attempt.save();
+    res.status(200).json({ success: true, attemptId: attempt._id, integrityHash });
+  } catch (error) {
+    res.status(500).json({ success: false, message: 'Failed to submit exam attempt' });
+  }
+};
+
+const publishExamResult = async (req, res) => {
+  try {
+    const { exam, attempt, student, score } = req.body;
+    if (!exam || !attempt || !student || score == null) {
+      return res.status(400).json({ success: false, message: 'Exam, attempt, student, and score are required' });
+    }
+    const examRecord = await Exam.findOne(tenantFilter(req, { _id: exam }));
+    if (!examRecord) return res.status(404).json({ success: false, message: 'Exam not found' });
+    if (score < 0 || score > examRecord.maxScore) {
+      return res.status(400).json({ success: false, message: `Score must be between 0 and ${examRecord.maxScore}` });
+    }
+    const result = await ExamResult.findOneAndUpdate(
+      tenantFilter(req, { exam, student }),
+      {
+        tenant: req.tenantId,
+        exam,
+        attempt,
+        student,
+        score,
+        published: true,
+        publishedAt: new Date(),
+        gradedBy: req.auth.id
+      },
+      { new: true, upsert: true, runValidators: true, setDefaultsOnInsert: true }
+    );
+    res.status(200).json({ success: true, result });
+  } catch (error) {
+    res.status(500).json({ success: false, message: 'Failed to publish exam result' });
+  }
+};
+
+const listPublishedResults = async (req, res) => {
+  const query = tenantFilter(req, { published: true });
+  if (req.auth.role === 'student') query.student = req.auth.id;
+  const results = await ExamResult.find(query)
+    .populate('exam', 'title maxScore')
+    .populate('student', 'Firstname Lastname studentId')
+    .sort({ publishedAt: -1 });
+  res.status(200).json({ success: true, results });
+};
+
+module.exports = {
+  createExam,
+  listExams,
+  startExamAttempt,
+  submitExamAttempt,
+  publishExamResult,
+  listPublishedResults
+};
