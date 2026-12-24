@@ -34,7 +34,11 @@
   };
 
   function getApiBase() {
-    const configured = window.SCHOOL_API_BASE_URL || localStorage.getItem('apiBaseUrl') || DEFAULT_API_BASE;
+    const metaBase = document.querySelector('meta[name="api-base-url"]')?.content;
+    const configured = window.SCHOOL_API_BASE_URL ||
+      localStorage.getItem('apiBaseUrl') ||
+      (metaBase && metaBase.trim()) ||
+      DEFAULT_API_BASE;
     return configured.replace(/\/$/, '');
   }
 

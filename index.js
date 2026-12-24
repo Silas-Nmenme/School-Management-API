@@ -64,7 +64,7 @@ app.use(cors({
 }));
 
 // Health Check Route
-app.get('/', (req, res) => {
+app.get('/api/health', (req, res) => {
   res.status(200).json({
     message: 'Welcome to the Student Management API!',
     environment: process.env.NODE_ENV || 'development',
@@ -91,6 +91,8 @@ app.use('/api/lms', lmsRoutes);
 app.use('/api/files', filesRoutes);
 app.use('/api/payments', paymentsRoutes);
 app.use('/api/exams', examsRoutes);
+
+app.use(express.static(path.join(__dirname, 'frontend')));
 
 app.use((req, res) => {
   res.status(404).json({ success: false, message: 'Route not found' });
