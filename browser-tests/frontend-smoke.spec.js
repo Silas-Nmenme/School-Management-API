@@ -13,6 +13,11 @@ test('school registration form is usable', async ({ page }) => {
   await page.goto('/#/school-register');
   await expect(page.getByRole('heading', { name: 'Register a school' })).toBeVisible();
   await expect(page.locator('#school-register-form')).toBeVisible();
+  const slug = page.locator('#requestedSlug');
+  await slug.fill('greenfield-college');
+  expect(await slug.evaluate(input => input.validity.patternMismatch)).toBe(false);
+  await slug.fill('Greenfield College');
+  expect(await slug.evaluate(input => input.validity.patternMismatch)).toBe(true);
 });
 
 test('login page exposes role selection', async ({ page }) => {
