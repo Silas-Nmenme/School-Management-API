@@ -3,6 +3,10 @@ const { test, expect } = require('@playwright/test');
 test('home page loads', async ({ page }) => {
   await page.goto('/');
   await expect(page).toHaveTitle(/.+/);
+  await expect(page.getByRole('heading', { name: /Run your school with clarity/i })).toBeVisible();
+  await expect(page.getByRole('heading', { name: /Every school function/i })).toBeVisible();
+  await expect(page.getByRole('heading', { name: /Build a better digital campus/i })).toBeVisible();
+  await expect(page.locator('.landing-footer')).toBeVisible();
 });
 
 test('school registration form is usable', async ({ page }) => {
