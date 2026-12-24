@@ -14,7 +14,6 @@ const {
 const router = express.Router();
 
 router.post('/register', registerTenant);
-router.get('/:slug', getPublicTenant);
 router.get(
   '/platform',
   isAuthenticated,
@@ -51,5 +50,7 @@ router.get(
   requireRole('superadmin'),
   listTenantMemberships
 );
+
+router.get('/:slug', getPublicTenant);
 
 module.exports = router;

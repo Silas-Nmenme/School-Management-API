@@ -1,4 +1,5 @@
 const express = require('express');
+const { rateLimit } = require('../middlewares/rate-limit');
 const router = express.Router();
 const { staffLogin, getStaffDashboard, listStudentsForStaff, updateStudentRecord, listTeamMembers, changeOwnPassword, changeStaffPassword } = require('../controller/staff.controller.js');
 const { isAuthenticated, requireRole } = require('../middlewares/isAuth.js');
@@ -7,7 +8,7 @@ const { requireActiveSubscription } = require('../middlewares/subscription');
 const staffOnly = [isAuthenticated, requireRole('staff', 'teacher', 'administrator')];
 
 // Staff authentication
-router.post('/login', requireActiveSubscription, staffLogin);
+router.post('/login', rateLimit(), requireActiveSubscription, staffLogin);
 
 // Staff dashboard (requires auth)
 router.get('/dashboard', ...staffOnly, getStaffDashboard);

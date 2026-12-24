@@ -808,7 +808,6 @@ const adminLogin = async (req, res) => {
             location: 'Unknown',
             deviceInfo: req.get('User-Agent') || 'Unknown Device',
             browserInfo: 'Unknown Browser',
-            sessionId: token,
             isSuspicious: false,
             authMethod: 'Password'
         }).catch(emailError => {

@@ -3,6 +3,7 @@ const {  registerStudent, loginStudent, forgetPassword, verifyOtp, resetPassword
 const { isAuthenticated } = require('../middlewares/isAuth.js');
 const { requireRole } = require('../middlewares/isAuth.js');
 const { requireActiveSubscription, requireResourceLimit } = require('../middlewares/subscription');
+const { rateLimit } = require('../middlewares/rate-limit');
 const router = express.Router();
 
 const studentOnly = [isAuthenticated, requireRole('student')];
@@ -10,9 +11,9 @@ const studentOnly = [isAuthenticated, requireRole('student')];
 
 
 router.post('/register', requireActiveSubscription, requireResourceLimit('students'), registerStudent);
-router.post('/login', requireActiveSubscription, loginStudent);
-router.post('/forget-password', forgetPassword);
-router.post('/verify-otp', verifyOtp);
+router.post('/login', rateLimit({ max: 10 }), requireActiveSubscription, loginStudent);
+router.post('/forget-password', rateLimit({ max: 5 }), forgetPassword);
+router.post('/verify-otp', rateLimit({ max: 5 }), verifyOtp);
 router.put('/reset-password/:studentId', resetPassword);
 router.post('/logout', logoutStudent);
 router.get('/student-count', getStudentCount);

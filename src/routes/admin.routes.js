@@ -1,4 +1,5 @@
 const express = require('express');
+const { rateLimit } = require('../middlewares/rate-limit');
 const router = express.Router();
 const {
     addStudent, editStudent, deleteStudent, getAllStudents,
@@ -52,6 +53,6 @@ router.get('/settings', ...anyAdmin, getSettings);
 router.put('/settings', ...adminOnly, updateSettings);
 
 // Admin Authentication Routes
-router.post('/login', requireActiveSubscription, adminLogin);
+router.post('/login', rateLimit(), requireActiveSubscription, adminLogin);
 
 module.exports = router;

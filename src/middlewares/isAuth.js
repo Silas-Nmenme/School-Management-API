@@ -1,6 +1,7 @@
+const Tenant = require('../models/tenant.schema');
 const jwt = require('jsonwebtoken');
 
-const isAuthenticated = (req, res, next) => {
+const isAuthenticated = async (req, res, next) => {
     try {
         const authHeader = req.headers.authorization;
         if (!authHeader || !authHeader.startsWith('Bearer ')) {
@@ -17,9 +18,21 @@ const isAuthenticated = (req, res, next) => {
         if (!decoded) {
             return res.status(401).json({ message: 'Invalid token' });
         }
-        if (req.tenantId && decoded.tenantId && String(req.tenantId) !== String(decoded.tenantId)) {
+        const isPlatformAdmin = decoded.role === 'superadmin' && !decoded.tenantId;
+        // A school token without a matching tenant must never reach that school's data
+        if (req.tenantId && !isPlatformAdmin && String(req.tenantId) !== String(decoded.tenantId)) {
             return res.status(403).json({ message: 'Token does not belong to this school portal' });
         }
+        // No portal header: scope the request to the token's school instead of all schools
+        if (!req.tenantId && decoded.tenantId) {
+            const tenant = await Tenant.findById(decoded.tenantId);
+            if (!tenant || tenant.status !== 'active') {
+                return res.status(403).json({ message: 'School portal is not active' });
+            }
+            req.tenant = tenant;
+            req.tenantId = tenant._id;
+        }
+
         req.student = decoded;
         req.auth = decoded;
         next();
