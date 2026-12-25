@@ -786,7 +786,7 @@
           ${field('Trial ends at', 'trialEndsAt', { type: 'datetime-local' })}
           ${field('Current period ends at', 'currentPeriodEndsAt', { type: 'datetime-local' })}
           ${field('Limits JSON', 'limits', { textarea: true, full: true, value: JSON.stringify(subscription.limits || {}, null, 2) })}
-          ${field('Features JSON', 'features', { textarea: true, full: true, value: JSON.stringify(subscription.features || {}, null, 2) })}
+          ${field('Features JSON', 'features', { textarea: true, full: true, value: JSON.stringify(subscription.features || [], null, 2) })}
         </div>`, { tenantId, subscriptionId: subscription._id });
         const form = document.getElementById('tenant-subscription-form');
         form.elements.plan.value = subscription.plan || 'trial';
@@ -800,7 +800,7 @@
       try {
         const data = await SchoolApi.request(`/tenants/platform/${encodeURIComponent(tenantId)}/memberships`);
         const rows = data.memberships || [];
-        openFormModal('School memberships', 'membership-view', `<div class="table-wrap">${rows.length ? `<table><thead><tr><th>User</th><th>Email</th><th>Role</th><th>Model</th><th>Status</th></tr></thead><tbody>${rows.map(item => `<tr><td>${h(item.user?.name || `${item.user?.firstName || ''} ${item.user?.lastName || ''}`.trim() || '-')}</td><td>${h(item.user?.email || '-')}</td><td>${h(item.role)}</td><td>${h(item.userModel)}</td><td>${h(item.status || 'active')}</td></tr>`).join('')}</tbody></table>` : emptyTable([], 'No memberships found.')}</div>`, {}, null);
+        openFormModal('School memberships', 'membership-view', `<div class="table-wrap">${rows.length ? `<table><thead><tr><th>User</th><th>Email</th><th>Role</th><th>Model</th><th>Status</th></tr></thead><tbody>${rows.map(item => `<tr><td>${h(item.user?.name || [item.user?.Firstname || item.user?.firstName, item.user?.Lastname || item.user?.lastName].filter(Boolean).join(' ') || '-')}</td><td>${h(item.user?.email || '-')}</td><td>${h(item.role)}</td><td>${h(item.userModel)}</td><td>${status(item.isActive === false ? 'inactive' : 'active')}</td></tr>`).join('')}</tbody></table>` : emptyTable([], 'No memberships found.')}</div>`, {}, null);
         document.querySelector('#membership-view .modal-footer')?.remove();
       } catch (error) {
         SchoolApp.toast(error.message, 'error');
@@ -1234,7 +1234,7 @@
         return;
       }
       if (event.target.closest('[data-refresh-platform-tenant]')) {
-        await SchoolApp.navigate('platform');
+        await SchoolApp.refreshPlatform();
       }
     });
 
@@ -1520,7 +1520,7 @@
           await SchoolApi.request(`/tenants/platform/${encodeURIComponent(context.tenantId)}/subscription`, { method: 'PATCH', body: JSON.stringify(payload) });
           SchoolApp.toast('Subscription updated');
           form.closest('.modal-backdrop')?.remove();
-          await SchoolApp.navigate('platform');
+          await SchoolApp.refreshPlatform();
         } else if (id === 'assignment-submit-form') {
           const file = form.elements.file?.files?.[0];
           const text = data.text;

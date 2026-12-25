@@ -4,6 +4,7 @@ const {
   getPublicTenant,
   registerTenant,
   listTenants,
+  getPlatformTenant,
   getPlatformStats,
   updateTenantStatus,
   provisionSchoolAdmin,
@@ -22,6 +23,12 @@ router.get(
   listTenants
 );
 router.get('/platform/stats', isAuthenticated, requireRole('superadmin'), getPlatformStats);
+router.get(
+  '/platform/:tenantId',
+  isAuthenticated,
+  requireRole('superadmin'),
+  getPlatformTenant
+);
 router.patch(
   '/platform/:tenantId/status',
   isAuthenticated,

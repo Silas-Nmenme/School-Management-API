@@ -88,6 +88,22 @@ No official NUC curriculum dataset is bundled. Schools must review and supply th
 
 ---
 
+## Superadmin platform dashboard
+
+Sign in as a superadmin and open `/#/platform`. The legacy `/Superadmin/dashboard.html` URL redirects to this dashboard. Platform API routes require a superadmin JWT:
+
+- `GET /api/tenants/platform?page=1&limit=25&search=...&status=all`: paginated school directory; status may be `pending`, `active`, `suspended`, or `deactivated`.
+- `GET /api/tenants/platform/stats`: platform-wide school, subscription, user, approval, trial, and recent school-payment summaries.
+- `GET /api/tenants/platform/:tenantId`: school profile, subscription, and user counts.
+- `PATCH /api/tenants/platform/:tenantId/status`: approve, suspend, reactivate, or deactivate a school.
+- `POST /api/tenants/platform/:tenantId/admin`: provision a school administrator.
+- `GET` and `PATCH /api/tenants/platform/:tenantId/subscription`: view or update a school's plan, status, limits, features, and dates.
+- `GET /api/tenants/platform/:tenantId/memberships`: view the school's membership records.
+
+The dashboard uses the list, stats, detail, subscription, and membership endpoints. A missing subscription can be created by saving its settings in the dashboard.
+
+---
+
 ## 📝 Assumptions & Design Decisions
 
 - **Authentication:** JWT-based authentication is used for all protected routes. Admin routes require a user with `isAdmin: true`.

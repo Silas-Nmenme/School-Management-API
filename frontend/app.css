@@ -213,6 +213,7 @@ tr:last-child td { border-bottom: 0; }
 .search::before { content: "⌕"; position: absolute; left: 12px; top: 9px; color: var(--muted); }
 .empty { min-height: 220px; display: grid; place-items: center; text-align: center; color: var(--muted); padding: 30px; }
 .empty-icon { width: 54px; height: 54px; border-radius: 14px; background: var(--canvas-2); display: grid; place-items: center; margin: 0 auto 12px; font-size: 22px; }
+.platform-alert { padding: 12px 14px; border: 1px solid #f2cbcb; border-radius: 9px; background: #fff5f5; color: var(--danger); }
 
 .modal-backdrop { position: fixed; inset: 0; background: rgba(12,20,34,.48); z-index: 100; display: grid; place-items: center; padding: 18px; }
 .modal { width: min(620px,100%); max-height: calc(100vh - 36px); overflow-y: auto; background: white; border-radius: var(--radius); box-shadow: var(--shadow); }

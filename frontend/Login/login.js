@@ -20,7 +20,7 @@
             dashboards: {
                 student: '../Studentdashboard/home.html',
                 admin: '../Admindashboard/admindash.html',
-                superadmin: '../Superadmin/dashboard.html',
+                superadmin: '../index.html#/platform',
                 staff: '../Staffdashboard/staff_dashboard.html'
             }
         };

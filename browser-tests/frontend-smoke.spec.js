@@ -194,28 +194,41 @@ test('superadmin can search and filter school tenants', async ({ page }) => {
     localStorage.setItem('token', 'platform-test-token');
   });
   await page.route('https://school-management-api-zeta-two.vercel.app/api/**', async route => {
-    const path = new URL(route.request().url()).pathname.replace('/api', '');
-    const data = path === '/tenants/platform'
-      ? {
-          tenants: [
-            { _id: 'school1', name: 'Greenfield College', slug: 'greenfield', status: 'active', contactEmail: 'office@greenfield.test' },
-            { _id: 'school2', name: 'Lakeside Institute', slug: 'lakeside', status: 'pending', contactEmail: 'office@lakeside.test' }
-          ]
-        }
-      : path === '/tenants/platform/stats'
-        ? {
-            schools: { active: 1, pending: 1 },
-            plans: {},
-            totals: { students: 10, staff: 2, admins: 2 },
-            pending: [],
-            endingTrials: [],
-            revenue: []
-          }
-        : {};
+    const url = new URL(route.request().url());
+    const path = url.pathname.replace('/api', '');
+    const allTenants = [
+      { _id: 'school1', name: 'Greenfield College', slug: 'greenfield', status: 'active', contactEmail: 'office@greenfield.test' },
+      { _id: 'school2', name: 'Lakeside Institute', slug: 'lakeside', status: 'pending', contactEmail: 'office@lakeside.test' }
+    ];
+    let data = {};
+    if (path === '/tenants/platform') {
+      const status = url.searchParams.get('status');
+      const search = (url.searchParams.get('search') || '').toLowerCase();
+      const tenants = allTenants.filter(tenant =>
+        (status === 'all' || tenant.status === status) &&
+        `${tenant.name} ${tenant.slug} ${tenant.contactEmail}`.toLowerCase().includes(search)
+      );
+      data = {
+        tenants,
+        pagination: { page: 1, limit: 25, total: tenants.length, pages: tenants.length ? 1 : 0 }
+      };
+    } else if (path === '/tenants/platform/stats') {
+      data = {
+        schools: { active: 1, pending: 1 },
+        plans: { trial: 1 },
+        subscriptionStatuses: { active: 1, trial: 1 },
+        totals: { students: 10, staff: 2, admins: 2 },
+        pending: [],
+        endingTrials: [],
+        expiredTrials: [],
+        revenue: []
+      };
+    }
     await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(data) });
   });
 
   await page.goto('/#/platform');
+  await expect(page.getByText('Active subscriptions')).toBeVisible();
   await expect(page.getByText('Greenfield College')).toBeVisible();
   await expect(page.getByText('Lakeside Institute')).toBeVisible();
   await page.getByLabel('Filter schools by status').selectOption('pending');
@@ -223,6 +236,102 @@ test('superadmin can search and filter school tenants', async ({ page }) => {
   await expect(page.getByText('Greenfield College')).toHaveCount(0);
   await page.getByLabel('Search schools').fill('unknown-school');
   await expect(page.getByText('No schools match these filters.')).toBeVisible();
+});
+
+test('superadmin can inspect schools, manage subscriptions, list members, and provision an admin', async ({ page }) => {
+  await page.addInitScript(() => {
+    localStorage.setItem('userRole', 'superadmin');
+    localStorage.setItem('token', 'platform-test-token');
+  });
+  const requests = [];
+  const platformPaths = [];
+  const school = {
+    _id: '507f1f77bcf86cd799439011',
+    name: 'Greenfield College',
+    slug: 'greenfield',
+    status: 'active',
+    contactEmail: 'office@greenfield.test',
+    contactPhone: '+2348000000000',
+    createdAt: '2026-01-01T00:00:00.000Z',
+    address: { city: 'Enugu', country: 'Nigeria' },
+    profile: { website: 'https://greenfield.test' }
+  };
+  await page.route('https://school-management-api-zeta-two.vercel.app/api/**', async route => {
+    const request = route.request();
+    const url = new URL(request.url());
+    const path = url.pathname.replace('/api', '');
+    platformPaths.push(`${request.method()} ${path}`);
+    let data = {};
+    if (path === '/tenants/platform') {
+      data = { tenants: [school], pagination: { page: 1, limit: 25, total: 1, pages: 1 } };
+    } else if (path === '/tenants/platform/stats') {
+      data = { schools: { active: 1 }, plans: {}, subscriptionStatuses: {}, totals: {}, pending: [], endingTrials: [], expiredTrials: [], revenue: [] };
+    } else if (path === `/tenants/platform/${school._id}`) {
+      data = { tenant: school, subscription: { plan: 'basic', status: 'active' }, totals: { students: 12, staff: 3, admins: 1, memberships: 1 } };
+    } else if (path === `/tenants/platform/${school._id}/subscription` && request.method() === 'GET') {
+      data = { subscription: { plan: 'basic', status: 'active', limits: { students: 100, staff: 10, courses: 50, storageMb: 500 }, features: ['lms'] } };
+    } else if (path === `/tenants/platform/${school._id}/subscription` && request.method() === 'PATCH') {
+      requests.push({ path, method: request.method(), body: request.postDataJSON() });
+      data = { subscription: request.postDataJSON() };
+    } else if (path === `/tenants/platform/${school._id}/memberships`) {
+      data = { memberships: [{ userModel: 'Admin', role: 'school_admin', isActive: true, user: { name: 'School Admin', email: 'admin@greenfield.test' } }] };
+    } else if (path === `/tenants/platform/${school._id}/admin` && request.method() === 'POST') {
+      requests.push({ path, method: request.method(), body: request.postDataJSON() });
+      data = { success: true };
+    } else if (path === `/tenants/platform/${school._id}/status` && request.method() === 'PATCH') {
+      requests.push({ path, method: request.method(), body: request.postDataJSON() });
+      data = { success: true };
+    }
+    await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(data) });
+  });
+
+  await page.goto('/#/platform');
+  await page.locator('#platform-schools [data-platform-school]').click();
+  expect(platformPaths).toContain(`GET /tenants/platform/${school._id}`);
+  await expect(page.locator('.modal-backdrop .modal')).toContainText('Greenfield College');
+  await expect(page.locator('.modal-backdrop .modal')).toContainText('12 / 3 / 1');
+  await page.locator('.modal-header [data-close-modal]').click();
+
+  await page.getByRole('button', { name: 'Subscription' }).click();
+  await page.locator('.modal-backdrop #tenant-subscription-form [name="plan"]').selectOption('premium');
+  await page.locator('.modal-backdrop #tenant-subscription-form [name="limits"]').fill(JSON.stringify({
+    students: 250,
+    staff: 10,
+    courses: 50,
+    storageMb: 500
+  }));
+  await page.locator('.modal-backdrop #tenant-subscription-form [name="features"]').fill(JSON.stringify(['lms', 'payments']));
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect.poll(() => requests.some(request => request.method === 'PATCH' && request.path.endsWith('/subscription'))).toBe(true);
+  expect(requests.find(request => request.path.endsWith('/subscription')).body).toMatchObject({
+    plan: 'premium',
+    limits: { students: 250 },
+    features: ['lms', 'payments']
+  });
+
+  await page.getByRole('button', { name: 'Members' }).click();
+  await expect(page.locator('.modal-backdrop .modal')).toContainText('admin@greenfield.test');
+  await page.locator('.modal-header [data-close-workspace-modal]').click();
+
+  await page.getByRole('button', { name: 'Provision admin' }).click();
+  await page.locator('#provision-form [name="name"]').fill('New Admin');
+  await page.locator('#provision-form [name="email"]').fill('new-admin@greenfield.test');
+  await page.locator('#provision-form [name="password"]').fill('TemporaryPass1');
+  await page.getByRole('button', { name: 'Provision', exact: true }).click();
+  await expect.poll(() => requests.some(request => request.method === 'POST' && request.path.endsWith('/admin'))).toBe(true);
+
+  await page.getByRole('button', { name: 'Suspend' }).click();
+  await expect.poll(() => requests.some(request => request.path.endsWith('/status') && request.body.status === 'suspended')).toBe(true);
+});
+
+test('legacy superadmin dashboard link opens the main platform workspace', async ({ page }) => {
+  await page.addInitScript(() => {
+    localStorage.setItem('userRole', 'superadmin');
+    localStorage.setItem('token', 'platform-test-token');
+  });
+  await page.goto('/Superadmin/dashboard.html');
+  await expect(page).toHaveURL(/#\/platform$/);
+  await expect(page.getByRole('heading', { name: 'Institution network' })).toBeVisible();
 });
 
 test('student can request eligible courses, submit an exam, and pay an invoice', async ({ page }) => {

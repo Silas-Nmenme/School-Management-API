@@ -13,6 +13,9 @@
     loading: false,
     modal: null,
     platformTenants: [],
+    platformPage: 1,
+    platformPagination: { page: 1, limit: 25, total: 0, pages: 0 },
+    platformSearchTimer: null,
     examTimer: null
   };
 
@@ -365,47 +368,107 @@
       { route: 'platform', icon: '◎', label: 'Schools' },
       { route: 'applications', icon: '▧', label: 'Global applications' }
     ], 'Super administrator', content);
-    document.getElementById('platform-school-search').addEventListener('input', renderPlatformTenants);
-    document.getElementById('platform-school-status').addEventListener('change', renderPlatformTenants);
+    document.getElementById('platform-school-search').addEventListener('input', () => {
+      clearTimeout(state.platformSearchTimer);
+      state.platformSearchTimer = setTimeout(() => {
+        state.platformPage = 1;
+        loadPlatform();
+      }, 250);
+    });
+    document.getElementById('platform-school-status').addEventListener('change', () => {
+      state.platformPage = 1;
+      loadPlatform();
+    });
     await loadPlatform();
   }
 
   async function loadPlatform() {
     const target = document.getElementById('platform-content');
+    const schoolsTarget = document.getElementById('platform-schools');
+    if (target) target.innerHTML = '<div class="skeleton"></div>';
+    if (schoolsTarget) schoolsTarget.innerHTML = '<div class="skeleton"></div>';
     try {
+      const query = new URLSearchParams({
+        page: String(state.platformPage),
+        limit: '25',
+        search: document.getElementById('platform-school-search')?.value.trim() || '',
+        status: document.getElementById('platform-school-status')?.value || 'all'
+      });
       const [data] = await Promise.all([
-        SchoolApi.request('/tenants/platform'),
+        SchoolApi.request(`/tenants/platform?${query}`),
         window.EdvoraPlatform.stats()
       ]);
       state.platformTenants = data.tenants || [];
+      state.platformPagination = data.pagination || {
+        page: 1,
+        limit: state.platformTenants.length || 25,
+        total: state.platformTenants.length,
+        pages: state.platformTenants.length ? 1 : 0
+      };
       renderPlatformTenants();
-    } catch (error) { target.innerHTML = `<div class="empty"><div><div class="empty-icon">!</div>${escapeHtml(error.message)}</div></div>`; }
+    } catch (error) {
+      if (target) target.innerHTML = `<div class="platform-alert">${escapeHtml(error.message)}</div>`;
+      if (schoolsTarget) schoolsTarget.innerHTML = `<div class="empty"><div><div class="empty-icon">!</div>Unable to load schools. ${escapeHtml(error.message)}</div></div>`;
+    }
   }
 
   function renderPlatformTenants() {
     const target = document.getElementById('platform-schools');
     if (!target) return;
-    const search = document.getElementById('platform-school-search')?.value.trim().toLowerCase() || '';
-    const status = document.getElementById('platform-school-status')?.value || 'all';
-    const tenants = state.platformTenants.filter(tenant => {
-      const matchesSearch = `${tenant.name || ''} ${tenant.slug || ''} ${tenant.contactEmail || ''}`.toLowerCase().includes(search);
-      return matchesSearch && (status === 'all' || tenant.status === status);
-    });
+    const tenants = state.platformTenants;
+    const pagination = state.platformPagination;
     const count = document.getElementById('platform-school-count');
-    if (count) count.textContent = `${tenants.length} of ${state.platformTenants.length} institutions`;
-    target.innerHTML = tenants.length ? `<div class="table-wrap"><table><thead><tr><th>Institution</th><th>Identifier</th><th>Status</th><th>Action</th></tr></thead><tbody>${tenants.map(t => `<tr><td><button type="button" class="link-button" data-school="${escapeHtml(t._id)}">${escapeHtml(t.name)}</button><br><span class="muted">${escapeHtml(t.contactEmail || '')}</span></td><td>${escapeHtml(t.slug)}</td><td>${statusBadge(t.status)}</td><td><div class="toolbar-actions">${t.status !== 'active' ? `<button class="btn btn-sm btn-secondary" data-tenant-status="${escapeHtml(t._id)}" data-status="active">${t.status === 'suspended' ? 'Reactivate' : 'Activate'}</button>` : ''}${t.status === 'active' ? `<button class="btn btn-sm btn-danger" data-tenant-status="${escapeHtml(t._id)}" data-status="suspended">Suspend</button>` : ''}<button class="btn btn-sm btn-outline" data-provision="${escapeHtml(t._id)}">Provision admin</button><button class="btn btn-sm btn-outline" data-tenant-subscription="${escapeHtml(t._id)}">Subscription</button><button class="btn btn-sm btn-outline" data-tenant-memberships="${escapeHtml(t._id)}">Members</button></div></td></tr>`).join('')}</tbody></table></div>` : `<div class="empty"><div><div class="empty-icon">◎</div>No schools match these filters.</div></div>`;
+    if (count) count.textContent = `${pagination.total || 0} institutions`;
+    const table = tenants.length ? `<div class="table-wrap"><table><thead><tr><th>Institution</th><th>Identifier</th><th>Status</th><th>Actions</th></tr></thead><tbody>${tenants.map(t => `<tr><td><button type="button" class="link-button" data-platform-school="${escapeHtml(t._id)}">${escapeHtml(t.name)}</button><br><span class="muted">${escapeHtml(t.contactEmail || '')}</span></td><td><code>${escapeHtml(t.slug)}</code></td><td>${statusBadge(t.status)}</td><td><div class="toolbar-actions">${t.status === 'active' ? `<button class="btn btn-sm btn-secondary" data-tenant-status="${escapeHtml(t._id)}" data-status="suspended">Suspend</button><button class="btn btn-sm btn-outline" data-tenant-status="${escapeHtml(t._id)}" data-status="deactivated">Deactivate</button>` : `<button class="btn btn-sm btn-secondary" data-tenant-status="${escapeHtml(t._id)}" data-status="active">${t.status === 'pending' ? 'Approve' : 'Reactivate'}</button>`}<button class="btn btn-sm btn-outline" data-provision="${escapeHtml(t._id)}">Provision admin</button><button class="btn btn-sm btn-outline" data-tenant-subscription="${escapeHtml(t._id)}">Subscription</button><button class="btn btn-sm btn-outline" data-tenant-memberships="${escapeHtml(t._id)}">Members</button></div></td></tr>`).join('')}</tbody></table></div>` : `<div class="empty"><div><div class="empty-icon">◎</div>${pagination.total ? 'No schools on this page.' : 'No schools match these filters.'}</div></div>`;
+    const pages = pagination.pages || 0;
+    const pager = pages > 1 ? `<div class="toolbar-actions" style="justify-content:flex-end;padding:12px"><button class="btn btn-sm btn-outline" data-platform-page="${pagination.page - 1}" ${pagination.page <= 1 ? 'disabled' : ''}>Previous</button><span class="muted">Page ${pagination.page} of ${pages}</span><button class="btn btn-sm btn-outline" data-platform-page="${pagination.page + 1}" ${pagination.page >= pages ? 'disabled' : ''}>Next</button></div>` : '';
+    target.innerHTML = table + pager;
   }
 
   async function updateTenantStatus(id, status) {
+    if (status === 'deactivated' && !window.confirm('Deactivate this school portal? It will no longer be accessible to its users.')) return;
     try {
       await SchoolApi.request(`/tenants/platform/${id}/status`, { method: 'PATCH', body: JSON.stringify({ status }) });
       toast(`School ${status}`);
+      state.platformPage = 1;
       await loadPlatform();
     } catch (error) { toast(error.message, 'error'); }
   }
 
   function openProvisionModal(id) {
     openModal('Provision school administrator', `<form id="provision-form"><div class="form-grid"><div class="field"><label>Name</label><input name="name" required></div><div class="field"><label>Email</label><input name="email" type="email" required></div><div class="field full"><label>Temporary password</label><input name="password" type="password" minlength="8" required></div></div><div class="modal-footer"><button type="button" class="btn btn-secondary" data-close-modal>Cancel</button><button type="submit" class="btn btn-primary">Provision</button></div></form>`, id);
+  }
+
+  async function openPlatformSchool(id) {
+    const tenant = state.platformTenants.find(item => String(item._id) === String(id));
+    openModal('School details', '<div class="skeleton"></div>', { type: 'school', tenantId: id });
+    try {
+      const data = await SchoolApi.request(`/tenants/platform/${encodeURIComponent(id)}`);
+      const school = data.tenant || tenant || {};
+      const totals = data.totals || {};
+      const subscription = data.subscription || {};
+      const address = school.address || {};
+      const rows = [
+        ['School', school.name],
+        ['Portal ID', school.slug],
+        ['Status', school.status],
+        ['Contact email', school.contactEmail],
+        ['Contact phone', school.contactPhone],
+        ['Website', school.profile?.website],
+        ['Location', [address.street, address.city, address.state, address.country].filter(Boolean).join(', ')],
+        ['Registered', school.createdAt ? new Date(school.createdAt).toLocaleDateString() : ''],
+        ['Plan / subscription', `${subscription.plan || 'Not configured'} / ${subscription.status || 'Not configured'}`],
+        ['Students / staff / admins', `${totals.students ?? 0} / ${totals.staff ?? 0} / ${totals.admins ?? 0}`],
+        ['Membership records', totals.memberships ?? 0]
+      ];
+      const body = rows.map(([label, value]) => `<div class="field"><span class="field-label">${escapeHtml(label)}</span><strong>${escapeHtml(value || '—')}</strong></div>`).join('');
+      const portalUrl = `${location.origin}${location.pathname}?school=${encodeURIComponent(school.slug || '')}#/login`;
+      const modalBody = document.querySelector('.modal-backdrop .modal-body');
+      if (modalBody) modalBody.innerHTML = `<div class="form-grid">${body}</div><p style="margin-top:16px"><a href="${escapeHtml(portalUrl)}" target="_blank" rel="noopener">Open school portal</a></p>`;
+    } catch (error) {
+      const modalBody = document.querySelector('.modal-backdrop .modal-body');
+      if (modalBody) modalBody.innerHTML = `<div class="platform-alert">${escapeHtml(error.message)}</div>`;
+    }
   }
 
   function openModal(title, body, context) {
@@ -799,6 +862,13 @@
     if (event.target.closest('[data-action="logout"]')) logout();
     if (event.target.closest('[data-close-modal]')) closeModal();
     if (event.target.closest('[data-action="refresh-platform"]')) loadPlatform();
+    const platformPageButton = event.target.closest('[data-platform-page]');
+    if (platformPageButton && !platformPageButton.disabled) {
+      state.platformPage = Number(platformPageButton.dataset.platformPage);
+      loadPlatform();
+    }
+    const schoolDetailsButton = event.target.closest('[data-platform-school]');
+    if (schoolDetailsButton) openPlatformSchool(schoolDetailsButton.dataset.platformSchool);
     const statusButton = event.target.closest('[data-tenant-status]');
     if (statusButton) updateTenantStatus(statusButton.dataset.tenantStatus, statusButton.dataset.status);
     const provisionButton = event.target.closest('[data-provision]');
@@ -972,7 +1042,7 @@
     }
   });
 
-  window.SchoolApp = { shell, toast, escapeHtml, isAuthenticated, getRole, navigate, currentHash };
+  window.SchoolApp = { shell, toast, escapeHtml, isAuthenticated, getRole, navigate, currentHash, refreshPlatform: loadPlatform };
   window.addEventListener('hashchange', router);
   router();
 })();
