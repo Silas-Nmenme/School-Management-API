@@ -24,7 +24,7 @@ const slugify = (value) => value
   .toLowerCase()
   .trim()
   .replace(/[^a-z0-9]+/g, '-')
-  .replace(/^-+|-+$/g);
+  .replace(/^-+|-+$/g, '');
 
 const getPublicTenant = async (req, res) => {
   try {
@@ -125,6 +125,13 @@ const registerTenant = async (req, res) => {
     });
   } catch (error) {
     console.error('Tenant registration error:', error);
+    if (error.code === 11000) {
+      const fields = Object.keys(error.keyPattern || {}).join(', ') || 'unknown field';
+      return res.status(409).json({ success: false, message: `A record with the same ${fields} already exists` });
+    }
+    if (error.name === 'ValidationError') {
+      return res.status(400).json({ success: false, message: error.message });
+    }
     res.status(500).json({ success: false, message: 'Failed to register school' });
   }
 };
