@@ -118,7 +118,7 @@
     const name = localStorage.getItem('userEmail') || roleLabel || 'Account';
     return `<aside class="sidebar" id="sidebar">
       <a class="brand" href="#/home"><span class="brand-mark">${escapeHtml((brandName()).slice(0, 1).toUpperCase())}</span><span>${escapeHtml(brandName())}</span></a>
-      <nav class="sidebar-nav">${items.map(item => `<button class="nav-item ${currentHash() === item.route ? 'active' : ''}" data-route="${item.route}"><span class="nav-icon">${item.icon}</span><span>${escapeHtml(item.label)}</span></button>`).join('')}</nav>
+      <nav class="sidebar-nav">${window.EdvoraReceipt.groupNav(items).map(item => item.heading ? `<small class="nav-heading">${item.heading}</small>` : `<button class="nav-item ${currentHash() === item.route ? 'active' : ''}" data-route="${item.route}"><span class="nav-icon">${item.icon}</span><span>${escapeHtml(item.label)}</span></button>`).join('')}</nav>
       <div class="sidebar-footer"><div class="profile-chip"><div class="avatar">${escapeHtml((roleLabel || role || 'U').slice(0, 1).toUpperCase())}</div><div><strong>${escapeHtml(name)}</strong><span>${escapeHtml(roleLabel || role || 'User')}</span></div></div></div>
     </aside><div class="mobile-overlay" id="mobile-overlay"></div>`;
   }

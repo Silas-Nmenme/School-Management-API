@@ -793,9 +793,15 @@ const adminLogin = async (req, res) => {
     if (!email || !password) {
         return res.status(400).json({ message: "Email and password are required" });
     }
-    const admin = await Admin.findOne(tenantFilter(req, { email }));
+    const address = String(email).toLowerCase().trim();
+    // The platform owner can sign in even if the browser still remembers a school
+    const platformAdmin = await Admin.findOne({ email: address, role: 'superadmin', tenant: null });
+    if (!platformAdmin && req.tenant && req.tenant.status !== 'active') {
+        return res.status(403).json({ message: req.tenant.status === 'pending' ? 'Your school is still awaiting approval' : 'This school portal is not active' });
+    }
+    const admin = platformAdmin || await Admin.findOne(tenantFilter(req, { email: address }));
     if (!admin) {
-        return res.status(404).json({ message: "Admin not found" });
+        return res.status(404).json({ message: "No administrator with this email for this school" });
     }
     if (!admin.isActive) {
         return res.status(403).json({ message: "Admin account is inactive" });

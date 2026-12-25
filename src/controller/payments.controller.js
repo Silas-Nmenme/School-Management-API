@@ -31,8 +31,47 @@ const listInvoices = async (req, res) => {
   const query = tenantFilter(req);
   if (req.query.student) query.student = req.query.student;
   if (req.query.status) query.status = req.query.status;
+  if (req.auth.role === 'student') query.student = req.auth.id;
   const invoices = await Invoice.find(query).sort({ createdAt: -1 });
   res.status(200).json({ success: true, invoices });
+};
+
+const getReceipt = async (req, res) => {
+  try {
+    const query = tenantFilter(req, { _id: req.params.invoiceId });
+    if (req.auth.role === 'student') query.student = req.auth.id;
+    const invoice = await Invoice.findOne(query).populate('student', 'Firstname Lastname studentId email phone').lean();
+    if (!invoice) return res.status(404).json({ success: false, message: 'Invoice not found' });
+    const payments = await Payment.find(tenantFilter(req, { invoice: invoice._id, status: 'successful' })).sort({ paidAt: -1 }).select('-providerResponse').lean();
+    const { name, logoUrl, address, contactEmail, contactPhone } = req.tenant;
+    res.status(200).json({ success: true, invoice, payments, school: { name, logoUrl, address, contactEmail, contactPhone } });
+  } catch (error) {
+    console.error('Receipt error:', error);
+    res.status(500).json({ success: false, message: 'Failed to load receipt' });
+  }
+};
+
+const recordPayment = async (req, res) => {
+  try {
+    const { method, amountMinor, reference } = req.body;
+    const amount = Number(amountMinor);
+    if (!['cash', 'bank_transfer', 'pos'].includes(method) || !Number.isInteger(amount) || amount < 1) {
+      return res.status(400).json({ success: false, message: 'A valid method and amount are required' });
+    }
+    const invoice = await Invoice.findOne(tenantFilter(req, { _id: req.params.invoiceId, status: { $in: ['issued', 'partially_paid', 'overdue'] } }));
+    if (!invoice) return res.status(404).json({ success: false, message: 'No open invoice found' });
+    const earlier = await Payment.find(tenantFilter(req, { invoice: invoice._id, status: 'successful' }));
+    const paid = earlier.reduce((sum, item) => sum + item.amountMinor, 0);
+    if (paid + amount > invoice.amountMinor) return res.status(400).json({ success: false, message: 'Amount is more than the balance' });
+    await Payment.create({ tenant: req.tenantId, invoice: invoice._id, student: invoice.student, provider: method, providerReference: reference || `OFF-${Date.now()}`, currency: invoice.currency, amountMinor: amount, status: 'successful', paidAt: new Date() });
+    invoice.status = paid + amount === invoice.amountMinor ? 'paid' : 'partially_paid';
+    if (invoice.status === 'paid') invoice.paidAt = new Date();
+    await invoice.save();
+    res.status(201).json({ success: true });
+  } catch (error) {
+    console.error('Record payment error:', error);
+    res.status(error.code === 11000 ? 409 : 500).json({ success: false, message: error.code === 11000 ? 'That reference is already recorded' : 'Failed to record payment' });
+  }
 };
 
 const initializePayment = async (req, res) => {
@@ -158,4 +197,4 @@ const flutterwaveWebhook = async (req, res) => {
   res.status(200).json({ success: true });
 };
 
-module.exports = { createInvoice, listInvoices, initializePayment, paystackWebhook, flutterwaveWebhook };
+module.exports = { getReceipt, recordPayment, createInvoice, listInvoices, initializePayment, paystackWebhook, flutterwaveWebhook };

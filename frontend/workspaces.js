@@ -562,7 +562,7 @@
       try {
         const data = await SchoolApi.request('/payments/invoices');
         const invoices = data.invoices || [];
-        target.innerHTML = invoices.length ? `<table><thead><tr><th>Invoice</th><th>Description</th><th>Amount</th><th>Due</th><th>Status</th><th>Action</th></tr></thead><tbody>${invoices.map(item => `<tr><td>${h(item.invoiceNumber)}</td><td>${h(item.description)}</td><td>${h((Number(item.amountMinor) / 100).toFixed(2))} ${h(item.currency)}</td><td>${h(item.dueAt ? new Date(item.dueAt).toLocaleDateString() : '-')}</td><td>${status(item.status)}</td><td>${['issued','partially_paid','overdue'].includes(item.status) ? `<button class="btn btn-sm btn-primary" data-initialize-invoice="${h(item._id)}">Pay</button>` : '-'}</td></tr>`).join('')}</tbody></table>` : emptyTable([], 'No invoices found.');
+        target.innerHTML = invoices.length ? `<table><thead><tr><th>Invoice</th><th>Description</th><th>Amount</th><th>Due</th><th>Status</th><th>Action</th></tr></thead><tbody>${invoices.map(item => `<tr><td>${h(item.invoiceNumber)}</td><td>${h(item.description)}</td><td>${h((Number(item.amountMinor) / 100).toFixed(2))} ${h(item.currency)}</td><td>${h(item.dueAt ? new Date(item.dueAt).toLocaleDateString() : '-')}</td><td>${status(item.status)}</td><td>${['issued','partially_paid','overdue'].includes(item.status) ? `<button class="btn btn-sm btn-primary" data-initialize-invoice="${h(item._id)}">Pay</button>` : ''} <button class="btn btn-sm btn-outline" data-receipt="${h(item._id)}">Receipt</button></td></tr>`).join('')}</tbody></table>` : emptyTable([], 'No invoices found.');
       } catch (error) {
         target.innerHTML = alertBox(error.message, true);
       }

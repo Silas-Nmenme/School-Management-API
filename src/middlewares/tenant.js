@@ -39,7 +39,7 @@ const resolveTenant = async (req, res, next) => {
     if (!tenant) {
       return res.status(404).json({ success: false, message: 'School portal not found' });
     }
-    if (tenant.status !== 'active') {
+    if (tenant.status !== 'active' && req.path !== '/api/admin/login') {
       return res.status(403).json({ success: false, message: 'School portal is not active' });
     }
 

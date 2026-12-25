@@ -4,7 +4,7 @@ const paymentSchema = new mongoose.Schema({
   tenant: { type: mongoose.Schema.Types.ObjectId, ref: 'Tenant', required: true, index: true },
   invoice: { type: mongoose.Schema.Types.ObjectId, ref: 'Invoice', required: true, index: true },
   student: { type: mongoose.Schema.Types.ObjectId, ref: 'Student', default: null, index: true },
-  provider: { type: String, enum: ['paystack', 'flutterwave'], required: true },
+  provider: { type: String, enum: ['paystack', 'flutterwave', 'cash', 'bank_transfer', 'pos'], required: true },
   providerReference: { type: String, required: true, trim: true },
   currency: { type: String, required: true, uppercase: true },
   amountMinor: { type: Number, required: true, min: 1 },
