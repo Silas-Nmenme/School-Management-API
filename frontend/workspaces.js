@@ -327,7 +327,7 @@
       return;
     }
     if (!isStaff()) return SchoolApp.navigate('login');
-    page('Account security', 'Staff account', `<div class="panel"><div class="panel-header"><h3>Set a new password</h3></div><div class="panel-body"><form id="staff-password-form"><div class="form-grid">${field('New password', 'newPassword', { type: 'password', minlength: 8, required: true })}${field('Confirm new password', 'confirmPassword', { type: 'password', minlength: 8, required: true })}</div><div class="form-actions"><button class="btn btn-primary" type="submit">Change password</button></div></form></div></div>`);
+    page('Account security', 'Staff account', `<div class="panel"><div class="panel-header"><h3>Set a new password</h3></div><div class="panel-body"><form id="staff-password-form"><div class="form-grid">${field('Current password', 'currentPassword', { type: 'password', required: true })}${field('New password', 'newPassword', { type: 'password', minlength: 8, required: true })}${field('Confirm new password', 'confirmPassword', { type: 'password', minlength: 8, required: true })}</div><div class="form-actions"><button class="btn btn-primary" type="submit">Change password</button></div></form></div></div>`);
   }
 
   async function renderCatalogue() {
@@ -839,9 +839,9 @@
 
     async function render(route) {
       switch (route) {
-        case 'setup': return renderSetup();
+        case 'setup': await renderSetup(); return window.EdvoraExtras.setup();
         case 'people': return renderPeople();
-        case 'catalogue': return renderCatalogue();
+        case 'catalogue': await renderCatalogue(); return window.EdvoraExtras.catalogue();
         case 'academics': return renderAcademics();
         case 'lms': return renderLms();
         case 'exams': return renderExams();
@@ -1211,9 +1211,7 @@
           SchoolApp.toast('Profile updated');
         } else if (id === 'staff-password-form') {
           if (data.newPassword !== data.confirmPassword) throw new Error('Passwords do not match');
-          const staffId = localStorage.getItem('staffId');
-          if (!staffId) throw new Error('Staff identity is unavailable. Sign out and sign in again.');
-          await SchoolApi.request(`/staff/${encodeURIComponent(staffId)}/change-password`, { method: 'PUT', body: JSON.stringify({ newPassword: data.newPassword }) });
+          await SchoolApi.request('/staff/change-password', { method: 'POST', body: JSON.stringify({ currentPassword: data.currentPassword, newPassword: data.newPassword }) });
           SchoolApp.toast('Password changed');
           form.reset();
           SchoolApp.navigate('staff');

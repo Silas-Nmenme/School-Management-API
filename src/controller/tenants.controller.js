@@ -4,6 +4,22 @@ const Admin = require('../models/admin.schema');
 const TenantMembership = require('../models/tenant-membership.schema');
 const bcrypt = require('bcryptjs');
 
+const { getEmailService } = require('../emails/service');
+
+const portalUrlFor = (slug) => {
+  const base = String(process.env.FRONTEND_URL || 'https://myedvora.vercel.app').split(',')[0].trim().replace(/\/$/, '');
+  return `${base}/?school=${encodeURIComponent(slug)}#/login`;
+};
+
+const mailSchool = async (tenant, subject, text) => {
+  try {
+    const url = portalUrlFor(tenant.slug);
+    await getEmailService().sendEmail(tenant.contactEmail, subject, `<p>${text}</p><p>Your school portal: <a href="${url}">${url}</a></p>`);
+  } catch (error) {
+    console.error('School email error:', error.message);
+  }
+};
+
 const slugify = (value) => value
   .toLowerCase()
   .trim()
@@ -41,7 +57,11 @@ const getPublicTenant = async (req, res) => {
 
 const registerTenant = async (req, res) => {
   try {
-    const { name, contactEmail, contactPhone, address, logoUrl, requestedSlug } = req.body;
+    const { name, contactEmail, contactPhone, address, logoUrl, requestedSlug, adminName, adminPassword } = req.body;
+    const wantsAdmin = Boolean(adminName || adminPassword);
+    if (wantsAdmin && (!adminName || String(adminPassword || '').length < 8)) {
+      return res.status(400).json({ success: false, message: 'Administrator name and a password of at least 8 characters are required' });
+    }
     if (!name || !contactEmail) {
       return res.status(400).json({ success: false, message: 'School name and contact email are required' });
     }
@@ -75,9 +95,27 @@ const registerTenant = async (req, res) => {
       currentPeriodEndsAt: trialEndsAt
     });
 
+    if (wantsAdmin) {
+      try {
+        const admin = await Admin.create({
+          tenant: tenant._id, name: adminName, email: contactEmail,
+          password: await bcrypt.hash(adminPassword, 12), role: 'admin'
+        });
+        await TenantMembership.create({ tenant: tenant._id, user: admin._id, userModel: 'Admin', role: 'school_admin', permissions: [] });
+      } catch (error) {
+        // Do not leave a half-registered school holding the identifier
+        await Promise.all([Admin.deleteMany({ tenant: tenant._id }), Subscription.deleteMany({ tenant: tenant._id }), Tenant.deleteOne({ _id: tenant._id })]);
+        throw error;
+      }
+    }
+
+    await mailSchool(tenant, 'School registration received', 'Your registration is awaiting review. We will email you when it is approved.');
+
     res.status(201).json({
       success: true,
       message: 'School registration submitted for approval',
+      portalUrl: portalUrlFor(tenant.slug),
+      adminCreated: wantsAdmin,
       tenant: {
         id: tenant._id,
         name: tenant.name,
@@ -117,6 +155,10 @@ const updateTenantStatus = async (req, res) => {
     );
     if (!tenant) {
       return res.status(404).json({ success: false, message: 'School not found' });
+    }
+
+    if (status === 'active') {
+      await mailSchool(tenant, 'Your school portal is active', 'Your school has been approved. Sign in as administrator to finish setting up.');
     }
 
     res.status(200).json({ success: true, tenant });
@@ -240,7 +282,7 @@ const updateTenantSubscription = async (req, res) => {
 const listTenantMemberships = async (req, res) => {
   try {
     const memberships = await TenantMembership.find({ tenant: req.params.tenantId })
-      .populate('user')
+      .populate('user', '-password')
       .sort({ createdAt: -1 })
       .lean();
     res.status(200).json({ success: true, memberships });

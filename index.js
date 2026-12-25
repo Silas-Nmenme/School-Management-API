@@ -44,7 +44,6 @@ app.use(express.json({
   }
 }));
 app.use(morgan('dev'));
-app.use(resolveTenant);
 
 const PORT = process.env.PORT || 3000;
 const FRONTEND_URL = 'https://myedvora.vercel.app';
@@ -66,6 +65,8 @@ app.use(cors({
   allowedHeaders: ["Content-Type", "Authorization", "X-Tenant-Slug"],
   credentials: true
 }));
+
+app.use(resolveTenant);
 
 // Health Check Route
 app.get('/api/health', (req, res) => {

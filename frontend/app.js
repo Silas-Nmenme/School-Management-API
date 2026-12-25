@@ -151,6 +151,8 @@
     <div class="field"><label for="contactEmail">Contact email</label><input id="contactEmail" name="contactEmail" type="email" required><span class="field-error"></span></div>
     <div class="field"><label for="contactPhone">Contact phone</label><input id="contactPhone" name="contactPhone"><span class="field-error"></span></div>
     <div class="field"><label for="country">Country</label><input id="country" name="country"><span class="field-error"></span></div>
+    <div class="field"><label for="adminName">Administrator full name</label><input id="adminName" name="adminName" required><span class="field-error"></span></div>
+    <div class="field"><label for="adminPassword">Administrator password (8+ characters)</label><input id="adminPassword" name="adminPassword" type="password" minlength="8" autocomplete="new-password" required><span class="field-error"></span></div>
     </div><div class="form-actions"><a class="nav-link" href="#/login">Already registered?</a><button class="btn btn-primary" type="submit">Submit registration</button></div></form></div></section></main>`;
     document.getElementById('school-register-form').addEventListener('submit', async event => {
       event.preventDefault();
@@ -166,12 +168,14 @@
             requestedSlug: data.get('requestedSlug'),
             contactEmail: data.get('contactEmail'),
             contactPhone: data.get('contactPhone'),
+            adminName: data.get('adminName'),
+            adminPassword: data.get('adminPassword'),
             address: { country: data.get('country') }
           })
         });
         const slug = result.tenant.slug;
         const portalUrl = `${location.origin}${location.pathname}?school=${encodeURIComponent(slug)}#/login`;
-        form.closest('.auth-card').innerHTML = `<div class="eyebrow">Submitted for review</div><h1>Registration received</h1><p>${escapeHtml(result.message || 'Your school registration is pending platform review.')}</p><div class="panel"><div class="panel-body"><p><strong>School:</strong> ${escapeHtml(result.tenant.name)}</p><p><strong>Portal identifier:</strong> ${escapeHtml(slug)}</p><p><strong>Status:</strong> ${escapeHtml(result.tenant.status)}</p></div></div><h3>What happens next?</h3><ol><li>A platform super-administrator reviews and activates this school.</li><li>The platform administrator provisions the first school administrator account.</li><li>After you receive those credentials, sign in to your school portal.</li></ol><p><a class="btn btn-primary" href="${escapeHtml(portalUrl)}">Open school sign-in</a></p><p class="muted">School registration does not create an administrator account. Sign-in will work after approval and admin provisioning.</p>`;
+        form.closest('.auth-card').innerHTML = `<div class="eyebrow">Submitted for review</div><h1>Registration received</h1><p>${escapeHtml(result.message || 'Your school registration is pending platform review.')}</p><div class="panel"><div class="panel-body"><p><strong>School:</strong> ${escapeHtml(result.tenant.name)}</p><p><strong>Portal identifier:</strong> ${escapeHtml(slug)}</p><p><strong>Status:</strong> ${escapeHtml(result.tenant.status)}</p></div></div><h3>Your dedicated school link</h3><p><a href="${escapeHtml(portalUrl)}">${escapeHtml(portalUrl)}</a></p><div class="toolbar-actions"><button class="btn btn-secondary" data-copy="${escapeHtml(portalUrl)}">Copy link</button><button class="btn btn-outline" data-check-status="${escapeHtml(slug)}">Check approval status</button></div><h3>What happens next?</h3><ol><li>We review your school. You get an email when it is approved.</li><li>Sign in at your link as Administrator, using the contact email and the password you just set.</li><li>Open School setup: settings, faculties, departments, courses, calendar, then staff.</li><li>Share your link with staff and students.</li></ol>`;
       } catch (error) {
         toast(error.message, 'error');
       } finally {
