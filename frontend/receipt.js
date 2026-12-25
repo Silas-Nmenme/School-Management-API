@@ -59,5 +59,43 @@
     } catch (error) { fail(error); form.querySelector('button').disabled = false; }
   }, true);
 
-  window.EdvoraReceipt = { groupNav };
+  const options = {
+    schoolType: ['Nursery/Primary', 'Secondary', 'Primary and Secondary', 'Polytechnic', 'College', 'University', 'Training centre'],
+    ownership: ['Private', 'Public', 'Faith-based'],
+    studentPopulation: ['1-100', '101-500', '501-2000', 'Over 2000']
+  };
+  // [name, label, required]
+  const fields = [['schoolType', 'School type', true], ['ownership', 'Ownership', true], ['studentPopulation', 'Number of students', true], ['yearEstablished', 'Year established'], ['registrationNumber', 'Ministry approval or CAC number', true], ['website', 'Website'], ['motto', 'School motto'], ['contactPersonName', 'Contact person', true], ['contactPersonRole', 'Their position', true], ['street', 'Street address', true], ['city', 'City', true], ['state', 'State', true]];
+
+  const schoolFields = () => fields.map(([key, text, required]) => {
+    const need = required ? 'required' : '';
+    const input = options[key]
+      ? `<select id="${key}" name="${key}" ${need}><option value="">Select</option>${options[key].map((o) => `<option>${o}</option>`).join('')}</select>`
+      : `<input id="${key}" name="${key}" ${key === 'yearEstablished' ? 'type="number" min="1800" max="2100"' : ''} ${need}>`;
+    return `<div class="field"><label for="${key}">${text}</label>${input}</div>`;
+  }).join('');
+
+  const profileFrom = (data) => Object.fromEntries(fields.slice(0, 9).map(([key]) => [key, data.get(key) || undefined]));
+
+  async function showSchool(id) {
+    const [list, sub_, members] = await Promise.allSettled(['', `/${id}/subscription`, `/${id}/memberships`].map((path) => SchoolApi.request(`/tenants/platform${path}`)));
+    if (list.status !== 'fulfilled') throw list.reason;
+    const school = list.value.tenants.find((t) => t._id === id);
+    const plan = sub_.value?.subscription;
+    const admins = (members.value?.memberships || []).filter((m) => m.role === 'school_admin').map((m) => `${m.user?.name} (${m.user?.email})`).join(', ');
+    const rows = [['Portal', `${location.origin}${location.pathname}?school=${school.slug}`], ['Status', school.status], ['Email', school.contactEmail], ['Phone', school.contactPhone], ['Address', Object.values(school.address || {}).filter(Boolean).join(', ')], ...fields.slice(0, 9).map(([key, text]) => [text, school.profile?.[key]]), ['Plan', plan && `${plan.plan} (${plan.status})`], ['Trial ends', plan && day(plan.trialEndsAt)], ['Administrators', admins || 'None yet'], ['Registered', day(school.createdAt)]];
+    const dialog = document.createElement('dialog');
+    dialog.className = 'rc';
+    dialog.innerHTML = `<h2>${h(school.name)}</h2><table>${rows.map(([k, v]) => `<tr><th align="left">${h(k)}</th><td>${h(v || '-')}</td></tr>`).join('')}</table><form method="dialog"><button class="btn btn-primary">Close</button></form>`;
+    dialog.addEventListener('close', () => dialog.remove());
+    document.body.appendChild(dialog);
+    dialog.showModal();
+  }
+
+  document.addEventListener('click', (event) => {
+    const name = event.target.closest('[data-school]');
+    if (name) showSchool(name.dataset.school).catch(fail);
+  });
+
+  window.EdvoraReceipt = { groupNav, schoolFields, profileFrom };
 })();

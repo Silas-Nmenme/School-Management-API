@@ -150,7 +150,7 @@
     <div class="field"><label for="requestedSlug">Portal identifier</label><input id="requestedSlug" name="requestedSlug" pattern="[a-z0-9\\-]+" placeholder="greenfield-college" required><span class="field-error"></span></div>
     <div class="field"><label for="contactEmail">Contact email</label><input id="contactEmail" name="contactEmail" type="email" required><span class="field-error"></span></div>
     <div class="field"><label for="contactPhone">Contact phone</label><input id="contactPhone" name="contactPhone"><span class="field-error"></span></div>
-    <div class="field"><label for="country">Country</label><input id="country" name="country"><span class="field-error"></span></div>
+    ${window.EdvoraReceipt.schoolFields()}<div class="field"><label for="country">Country</label><input id="country" name="country"><span class="field-error"></span></div>
     <div class="field"><label for="adminName">Administrator full name</label><input id="adminName" name="adminName" required><span class="field-error"></span></div>
     <div class="field"><label for="adminPassword">Administrator password (8+ characters)</label><input id="adminPassword" name="adminPassword" type="password" minlength="8" autocomplete="new-password" required><span class="field-error"></span></div>
     </div><div class="form-actions"><a class="nav-link" href="#/login">Already registered?</a><button class="btn btn-primary" type="submit">Submit registration</button></div></form></div></section></main>`;
@@ -170,7 +170,8 @@
             contactPhone: data.get('contactPhone'),
             adminName: data.get('adminName'),
             adminPassword: data.get('adminPassword'),
-            address: { country: data.get('country') }
+            address: { street: data.get('street'), city: data.get('city'), state: data.get('state'), country: data.get('country') },
+            profile: window.EdvoraReceipt.profileFrom(data)
           })
         });
         const slug = result.tenant.slug;
@@ -297,7 +298,7 @@
     const target = document.getElementById('platform-content');
     try {
       const data = await SchoolApi.request('/tenants/platform');
-      target.innerHTML = `<div class="panel"><div class="panel-header"><h3>Registered schools</h3><span class="status active">${data.tenants.length} institutions</span></div><div class="table-wrap"><table><thead><tr><th>Institution</th><th>Identifier</th><th>Status</th><th>Action</th></tr></thead><tbody>${data.tenants.map(t => `<tr><td><strong>${escapeHtml(t.name)}</strong></td><td>${escapeHtml(t.slug)}</td><td>${statusBadge(t.status)}</td><td><div class="toolbar-actions"><button class="btn btn-sm btn-secondary" data-tenant-status="${escapeHtml(t._id)}" data-status="active">Activate</button><button class="btn btn-sm btn-danger" data-tenant-status="${escapeHtml(t._id)}" data-status="suspended">Suspend</button><button class="btn btn-sm btn-outline" data-provision="${escapeHtml(t._id)}">Provision admin</button><button class="btn btn-sm btn-outline" data-tenant-subscription="${escapeHtml(t._id)}">Subscription</button><button class="btn btn-sm btn-outline" data-tenant-memberships="${escapeHtml(t._id)}">Members</button></div></td></tr>`).join('')}</tbody></table></div></div>`;
+      target.innerHTML = `<div class="panel"><div class="panel-header"><h3>Registered schools</h3><span class="status active">${data.tenants.length} institutions</span></div><div class="table-wrap"><table><thead><tr><th>Institution</th><th>Identifier</th><th>Status</th><th>Action</th></tr></thead><tbody>${data.tenants.map(t => `<tr><td><button type="button" class="link-button" data-school="${escapeHtml(t._id)}">${escapeHtml(t.name)}</button></td><td>${escapeHtml(t.slug)}</td><td>${statusBadge(t.status)}</td><td><div class="toolbar-actions"><button class="btn btn-sm btn-secondary" data-tenant-status="${escapeHtml(t._id)}" data-status="active">Activate</button><button class="btn btn-sm btn-danger" data-tenant-status="${escapeHtml(t._id)}" data-status="suspended">Suspend</button><button class="btn btn-sm btn-outline" data-provision="${escapeHtml(t._id)}">Provision admin</button><button class="btn btn-sm btn-outline" data-tenant-subscription="${escapeHtml(t._id)}">Subscription</button><button class="btn btn-sm btn-outline" data-tenant-memberships="${escapeHtml(t._id)}">Members</button></div></td></tr>`).join('')}</tbody></table></div></div>`;
     } catch (error) { target.innerHTML = `<div class="empty"><div><div class="empty-icon">!</div>${escapeHtml(error.message)}</div></div>`; }
   }
 

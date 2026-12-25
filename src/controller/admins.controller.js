@@ -556,7 +556,7 @@ const getSettings = async (req, res) => {
     try {
         let settings = await Settings.findOne(tenantFilter(req));
         if (!settings) {
-            settings = new Settings({ tenant: req.tenantId });
+            settings = new Settings({ tenant: req.tenantId, schoolName: req.tenant?.name, schoolEmail: req.tenant?.contactEmail || req.auth?.email, schoolPhone: req.tenant?.contactPhone });
             await settings.save();
         }
         res.status(200).json({ settings });
@@ -571,7 +571,7 @@ const updateSettings = async (req, res) => {
     try {
         let settings = await Settings.findOne(tenantFilter(req));
         if (!settings) {
-            settings = new Settings({ tenant: req.tenantId });
+            settings = new Settings({ tenant: req.tenantId, schoolName: req.tenant?.name, schoolEmail: req.tenant?.contactEmail || req.auth?.email, schoolPhone: req.tenant?.contactPhone });
         }
         Object.assign(settings, updates);
         await settings.save();

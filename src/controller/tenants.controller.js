@@ -57,7 +57,7 @@ const getPublicTenant = async (req, res) => {
 
 const registerTenant = async (req, res) => {
   try {
-    const { name, contactEmail, contactPhone, address, logoUrl, requestedSlug, adminName, adminPassword } = req.body;
+    const { name, contactEmail, contactPhone, address, logoUrl, requestedSlug, adminName, adminPassword, profile } = req.body;
     const wantsAdmin = Boolean(adminName || adminPassword);
     if (wantsAdmin && (!adminName || String(adminPassword || '').length < 8)) {
       return res.status(400).json({ success: false, message: 'Administrator name and a password of at least 8 characters are required' });
@@ -83,6 +83,7 @@ const registerTenant = async (req, res) => {
       contactPhone,
       address,
       logoUrl,
+      profile,
       status: 'pending'
     });
 
