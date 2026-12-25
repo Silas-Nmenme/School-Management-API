@@ -1,6 +1,7 @@
 const express = require('express');
 const { isAuthenticated, requireRole } = require('../middlewares/isAuth');
-const { requireActiveSubscription } = require('../middlewares/subscription');
+const { requireActiveSubscription, requireResourceLimit } = require('../middlewares/subscription');
+const { requireTenant } = require('../middlewares/tenant');
 const {
   createAcademicSession,
   listAcademicSessions,
@@ -8,6 +9,10 @@ const {
   listSemesters,
   createProgramme,
   listProgrammes,
+  listCurriculumCourses,
+  createCurriculumCourse,
+  updateCurriculumCourse,
+  deactivateCurriculumCourse,
   createCourseOffering,
   listCourseOfferings,
   registerForOffering,
@@ -19,7 +24,12 @@ const router = express.Router();
 const adminOnly = [isAuthenticated, requireRole('admin', 'superadmin')];
 const academicAdmin = [isAuthenticated, requireRole('admin', 'superadmin', 'staff', 'teacher')];
 const academicViewer = [isAuthenticated, requireRole('admin', 'superadmin', 'staff', 'teacher', 'lecturer', 'student')];
+const courseViewer = [...academicViewer, requireTenant];
 
+router.get('/courses', ...courseViewer, listCurriculumCourses);
+router.post('/courses', ...adminOnly, requireTenant, requireActiveSubscription, requireResourceLimit('courses'), createCurriculumCourse);
+router.put('/courses/:courseId', ...adminOnly, requireTenant, requireActiveSubscription, updateCurriculumCourse);
+router.patch('/courses/:courseId/deactivate', ...adminOnly, requireTenant, requireActiveSubscription, deactivateCurriculumCourse);
 router.post('/sessions', ...adminOnly, requireActiveSubscription, createAcademicSession);
 router.get('/sessions', ...academicViewer, listAcademicSessions);
 router.post('/semesters', ...adminOnly, requireActiveSubscription, createSemester);

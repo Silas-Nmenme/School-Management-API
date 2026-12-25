@@ -626,6 +626,12 @@ const registerForCourse = async (req, res) => {
             return res.status(404).json({ message: "Course not found" });
         }
 
+        if (course.department || course.programme) {
+            return res.status(409).json({
+                message: "Curriculum courses must be registered through the academic offering for the active semester"
+            });
+        }
+
         if (!course.isActive) {
             return res.status(400).json({ message: "Course is not active" });
         }

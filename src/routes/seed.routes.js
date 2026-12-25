@@ -1,10 +1,18 @@
 const express = require('express');
 const Faculty = require('../models/faculty.schema.js');
 const Department = require('../models/department.schema.js');
+const Course = require('../models/course.schema.js');
 const { facultiesData, departmentsData } = require('../utils/seedData.js');
 const { isAuthenticated, requireRole } = require('../middlewares/isAuth');
-const { tenantFilter } = require('../middlewares/tenant');
+const { tenantFilter, requireTenant } = require('../middlewares/tenant');
 const nextSequentialId = require('../utils/next-sequential-id');
+const { requireActiveSubscription } = require('../middlewares/subscription');
+const {
+  CourseCurriculumError,
+  normalizeCurriculumCourse,
+  validateCurriculumReferences,
+  validatePrerequisiteCourses
+} = require('../services/course-curriculum');
 
 const adminOnly = [isAuthenticated, requireRole('admin', 'superadmin')];
 
@@ -208,6 +216,94 @@ router.post('/departments', ...adminOnly, async (req, res) => {
   } catch (error) {
     console.error('Error seeding departments:', error);
     res.status(500).json({ message: 'Internal server error' });
+  }
+});
+
+// POST /api/seed/courses - Import supplied curriculum courses without overwriting edits
+router.post('/courses', ...adminOnly, requireTenant, requireActiveSubscription, async (req, res) => {
+  try {
+    if (!Array.isArray(req.body?.courses) || req.body.courses.length === 0) {
+      return res.status(400).json({ message: 'Provide a non-empty courses array' });
+    }
+
+    const prepared = [];
+    const seenCodes = new Set();
+    for (const input of req.body.courses) {
+      const course = normalizeCurriculumCourse(input);
+      if (seenCodes.has(course.courseId)) {
+        return res.status(400).json({ message: `Course code ${course.courseId} occurs more than once in this import` });
+      }
+      seenCodes.add(course.courseId);
+      await validateCurriculumReferences(req, course);
+      const existing = await Course.findOne(tenantFilter(req, { courseId: course.courseId }));
+      if (existing && (!existing.department || !existing.programme)) {
+        return res.status(409).json({
+          message: `Course code ${course.courseId} is already used by a legacy course; resolve that record before importing it`
+        });
+      }
+      if (existing && (
+        String(existing.department) !== String(course.department) ||
+        String(existing.programme) !== String(course.programme)
+      )) {
+        return res.status(409).json({
+          message: `Course code ${course.courseId} is already assigned to a different department or programme`
+        });
+      }
+      prepared.push(course);
+    }
+    for (const course of prepared) {
+      await validatePrerequisiteCourses(req, course, prepared);
+    }
+
+    const limit = req.subscription?.limits?.courses;
+    if (req.tenantId && limit != null) {
+      const existingCount = await Course.countDocuments(tenantFilter(req));
+      const existingRecords = await Promise.all(prepared.map(course =>
+        Course.exists(tenantFilter(req, { courseId: course.courseId }))
+      ));
+      const newCount = existingRecords.filter(exists => !exists).length;
+      if (existingCount + newCount > limit) {
+        return res.status(403).json({
+          message: `Import would exceed this school's course limit (${limit})`
+        });
+      }
+    }
+
+    let created = 0;
+    let skipped = 0;
+    for (const course of prepared) {
+      const filter = tenantFilter(req, { courseId: course.courseId });
+      if (await Course.exists(filter)) {
+        skipped += 1;
+        continue;
+      }
+      try {
+        await Course.create({
+          ...course,
+          tenant: req.tenantId,
+          isActive: true
+        });
+        created += 1;
+      } catch (error) {
+        if (error.code === 11000) {
+          skipped += 1;
+          continue;
+        }
+        throw error;
+      }
+    }
+
+    return res.status(200).json({
+      message: 'Curriculum import completed. Existing courses were left unchanged.',
+      created,
+      skipped
+    });
+  } catch (error) {
+    console.error('Error importing curriculum courses:', error);
+    if (error instanceof CourseCurriculumError || error.statusCode) {
+      return res.status(error.statusCode || 400).json({ message: error.message });
+    }
+    return res.status(500).json({ message: 'Failed to import curriculum courses' });
   }
 });
 

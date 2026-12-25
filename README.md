@@ -72,6 +72,22 @@ get'/get-all-students', - getAllStudents
 
 ---
 
+## Curriculum courses
+
+Course curriculum records are separate from scheduled legacy courses and are scoped to the authenticated school. First create the school's faculty, department, and programme; programme duration is recorded in semesters. Curriculum levels are limited to the duration configured for that programme (including 5- and 6-year programmes).
+
+- `GET /api/academics/courses`: admins and students can view curriculum records; student results are limited to their accepted programme and current level.
+- `POST /api/academics/courses`: create one course.
+- `PUT /api/academics/courses/:courseId`: edit a curriculum course.
+- `PATCH /api/academics/courses/:courseId/deactivate`: deactivate a curriculum course.
+- `POST /api/seed/courses`: import `{ "courses": [...] }` as an admin. The import validates the whole batch before creating records and skips existing course codes without overwriting them.
+
+Requests must include the admin/student JWT and the school's `X-Tenant-Slug` header. Course objects require `courseId`, `name`, `department`, `programme`, `creditUnits`, `level`, `semester` (`1` or `2`), and `classification` (`core` or `elective`). Prerequisites are course-code arrays. Courses default to `curriculumStatus: "sample"`; setting `"verified"` requires a `sourceReference`.
+
+No official NUC curriculum dataset is bundled. Schools must review and supply their curriculum; unverified/sample courses are visibly marked for review. The added MongoDB fields are optional for existing legacy records, so no database migration or new environment variables are required. Curriculum courses must be offered and registered through the academic offering workflow, not the legacy direct course-registration endpoint.
+
+---
+
 ## 📝 Assumptions & Design Decisions
 
 - **Authentication:** JWT-based authentication is used for all protected routes. Admin routes require a user with `isAdmin: true`.

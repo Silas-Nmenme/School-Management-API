@@ -19,14 +19,56 @@ const courseSchema = new mongoose.Schema({
     type: String,
     trim: true
   },
+  department: {
+    type: mongoose.Schema.Types.ObjectId,
+    ref: 'Department',
+    default: null,
+    index: true
+  },
+  programme: {
+    type: mongoose.Schema.Types.ObjectId,
+    ref: 'Programme',
+    default: null,
+    index: true
+  },
+  creditUnits: {
+    type: Number,
+    min: 1,
+    validate: Number.isInteger
+  },
+  level: {
+    type: String,
+    enum: ['100L', '200L', '300L', '400L', '500L', '600L']
+  },
+  semester: {
+    type: Number,
+    enum: [1, 2]
+  },
+  classification: {
+    type: String,
+    enum: ['core', 'elective']
+  },
+  prerequisites: [{
+    type: String,
+    trim: true,
+    uppercase: true
+  }],
+  curriculumStatus: {
+    type: String,
+    enum: ['sample', 'verified'],
+    default: 'sample'
+  },
+  sourceReference: {
+    type: String,
+    trim: true,
+    default: ''
+  },
   instructor: {
     type: mongoose.Schema.Types.ObjectId,
-    required: true,
     refPath: 'instructorModel'
   },
   instructorModel: {
     type: String,
-    required: true,
     enum: ['Staff', 'Student', 'Admin']
   },
   students: [{
@@ -35,24 +77,20 @@ const courseSchema = new mongoose.Schema({
   }],
   maxStudents: {
     type: Number,
-    required: true,
     min: 1
   },
   duration: {
-    type: String,
-    required: true
+    type: String
   },
   startTime: {
-    type: String,
-    required: true
+    type: String
   },
   endTime: {
-    type: String,
-    required: true
+    type: String
   },
   days: {
     type: [String],
-    required: true,
+    default: [],
     enum: ['MONDAY', 'TUESDAY', 'WEDNESDAY', 'THURSDAY', 'FRIDAY', 'SATURDAY', 'SUNDAY']
   },
   isActive: {

@@ -289,6 +289,20 @@ test('student can request eligible courses, submit an exam, and pay an invoice',
       data = { semesters: [] };
     } else if (path === '/academics/programmes') {
       data = { programmes: [{ _id: 'programme1', name: 'Computer Science', code: 'CSC', department: { name: 'Computing' } }] };
+    } else if (path === '/academics/courses') {
+      data = {
+        courses: [{
+          _id: 'curriculum1',
+          courseId: 'CSC101',
+          name: 'Introduction to Computing',
+          creditUnits: 3,
+          level: '100L',
+          semester: 1,
+          classification: 'core',
+          prerequisites: [],
+          curriculumStatus: 'sample'
+        }]
+      };
     } else if (path === '/academics/offerings') {
       data = { admission: { faculty: { name: 'Science' }, department: { name: 'Computing' } }, offerings: [offering] };
     } else if (path === '/faculties') {
@@ -354,8 +368,10 @@ test('student can request eligible courses, submit an exam, and pay an invoice',
   await expect(page.getByText(/NGN 1,000\.00 outstanding across 1 invoice/)).toBeVisible();
 
   await page.goto('/?school=greenfield#/academics');
+  await expect(page.locator('#student-curriculum-list')).toContainText('CSC101');
+  await expect(page.locator('#student-curriculum-list')).toContainText('Sample · review');
   await expect(page.getByText('Available for your admitted department:')).toBeVisible();
-  await expect(page.getByText('Introduction to Computing')).toBeVisible();
+  await expect(page.locator('#offering-list').getByText('Introduction to Computing')).toBeVisible();
   await page.getByRole('button', { name: 'Request registration' }).click();
   await expect(page.locator('#student-course-registration-list')).toContainText('pending');
 
@@ -402,6 +418,68 @@ test('student can request eligible courses, submit an exam, and pay an invoice',
   expect(requests.find(request => request.path === '/files/asset1/download')).toMatchObject({
     method: 'GET',
     path: '/files/asset1/download'
+  });
+});
+
+test('school admins import tenant-scoped curriculum through the catalogue', async ({ page }) => {
+  await page.addInitScript(() => {
+    localStorage.setItem('userRole', 'admin');
+    localStorage.setItem('token', 'catalogue-admin-token');
+    localStorage.setItem('tenantSlug', 'greenfield');
+  });
+
+  let importRequest;
+  await page.route('https://school-management-api-zeta-two.vercel.app/api/**', async route => {
+    const request = route.request();
+    const path = new URL(request.url()).pathname.replace('/api', '');
+    let data = {};
+    if (path === '/tenants/greenfield') {
+      data = { tenant: { name: 'Greenfield College', settings: {} } };
+    } else if (path === '/faculties') {
+      data = [];
+    } else if (path === '/departments') {
+      data = { departments: [{ _id: 'department1', name: 'Computing' }] };
+    } else if (path === '/admin/get-all-courses') {
+      data = { courses: [] };
+    } else if (path === '/admin/get-all-staff') {
+      data = { staff: [] };
+    } else if (path === '/academics/programmes') {
+      data = { programmes: [{ _id: 'programme1', name: 'Computer Science', code: 'CSC', durationSemesters: 8 }] };
+    } else if (path === '/seed/courses' && request.method() === 'POST') {
+      importRequest = {
+        body: request.postDataJSON(),
+        tenant: request.headers()['x-tenant-slug']
+      };
+      data = { message: 'Curriculum import completed.', created: 1, skipped: 0 };
+    } else if (path === '/academics/courses') {
+      data = { courses: [] };
+    }
+    await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(data) });
+  });
+
+  await page.goto('/?school=greenfield#/catalogue');
+  await page.locator('#curriculum-seed-form [name="coursesJson"]').fill(JSON.stringify([{
+    courseId: 'CSC101',
+    name: 'Introduction to Computing',
+    department: 'department1',
+    programme: 'programme1',
+    creditUnits: 3,
+    level: '100L',
+    semester: 1,
+    classification: 'core',
+    prerequisites: []
+  }]));
+  await page.getByRole('button', { name: 'Import curriculum' }).click();
+  await expect.poll(() => Boolean(importRequest)).toBe(true);
+  expect(importRequest).toMatchObject({
+    tenant: 'greenfield',
+    body: {
+      courses: [{
+        courseId: 'CSC101',
+        department: 'department1',
+        programme: 'programme1'
+      }]
+    }
   });
 });
 

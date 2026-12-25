@@ -10,6 +10,167 @@ const Student = require('../models/student.schema');
 const { tenantFilter } = require('../middlewares/tenant');
 const { findAcceptedAdmission } = require('../services/student-admission');
 const { programmeMatchesAdmission } = require('../services/academic-eligibility');
+const {
+  CourseCurriculumError,
+  normalizeCurriculumCourse,
+  validateCurriculumReferences,
+  validatePrerequisiteCourses
+} = require('../services/course-curriculum');
+
+const resolveAdmissionProgramme = async (req, admission, departmentId) => {
+  const programmes = await Programme.find(tenantFilter(req, {
+    department: departmentId,
+    isActive: true
+  })).select('_id name code');
+  const normalize = value => String(value || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+  const choice = normalize(admission.course);
+  const exact = programmes.filter(programme =>
+    normalize(programme.name) === choice || normalize(programme.code) === choice
+  );
+  if (exact.length === 1) return exact[0];
+  const related = programmes.filter(programme => {
+    const name = normalize(programme.name);
+    return choice && (name.includes(choice) || choice.includes(name));
+  });
+  if (related.length === 1) return related[0];
+  return programmes.length === 1 ? programmes[0] : null;
+};
+
+const listCurriculumCourses = async (req, res) => {
+  try {
+    const query = tenantFilter(req, {
+      department: { $exists: true, $ne: null },
+      programme: { $exists: true, $ne: null }
+    });
+    let admission = null;
+    let currentLevel = null;
+
+    if (req.auth.role === 'student') {
+      const student = await Student.findOne(tenantFilter(req, { _id: req.auth.id })).select('email currentLevel');
+      if (!student) return res.status(404).json({ success: false, message: 'Student not found' });
+      admission = await findAcceptedAdmission(req, student.email);
+      if (!admission) {
+        return res.status(200).json({
+          success: true,
+          courses: [],
+          admission: null,
+          message: 'An accepted admission is required to view the course curriculum'
+        });
+      }
+      const departmentId = admission.departmentId?._id || admission.departmentId;
+      currentLevel = student.currentLevel || admission.admissionLevel;
+      if (!departmentId || !currentLevel) {
+        return res.status(200).json({
+          success: true,
+          courses: [],
+          admission: { department: admission.departmentId, level: currentLevel },
+          message: 'Your department or current level is not assigned. Contact the registrar.'
+        });
+      }
+      const programme = await resolveAdmissionProgramme(req, admission, departmentId);
+      if (!programme) {
+        return res.status(200).json({
+          success: true,
+          courses: [],
+          admission: { department: admission.departmentId, level: currentLevel },
+          message: 'The admitted programme is not linked to an academic programme. Ask the school administrator to configure it.'
+        });
+      }
+      query.department = departmentId;
+      query.programme = programme._id;
+      query.level = currentLevel;
+      query.isActive = true;
+    } else {
+      if (req.query.department) query.department = req.query.department;
+      if (req.query.level) query.level = req.query.level;
+      if (req.query.semester) {
+        const semester = Number(req.query.semester);
+        if (![1, 2].includes(semester)) {
+          return res.status(400).json({ success: false, message: 'Semester must be 1 or 2' });
+        }
+        query.semester = semester;
+      }
+      if (req.query.includeInactive !== 'true') query.isActive = true;
+    }
+
+    const courses = await Course.find(query)
+      .populate('department', 'name departmentId')
+      .populate('programme', 'name code durationSemesters')
+      .sort({ level: 1, semester: 1, courseId: 1 });
+
+    return res.status(200).json({
+      success: true,
+      courses,
+      admission: admission ? {
+        department: admission.departmentId,
+        level: currentLevel,
+        programme: admission.course
+      } : undefined
+    });
+  } catch (error) {
+    console.error('Failed to list curriculum courses:', error);
+    return res.status(500).json({ success: false, message: 'Failed to load curriculum courses' });
+  }
+};
+
+const createCurriculumCourse = async (req, res) => {
+  try {
+    const data = normalizeCurriculumCourse(req.body || {});
+    await validateCurriculumReferences(req, data);
+    await validatePrerequisiteCourses(req, data);
+    const exists = await Course.exists(tenantFilter(req, { courseId: data.courseId }));
+    if (exists) return res.status(409).json({ success: false, message: 'Course code already exists in this school' });
+    const course = await Course.create({ ...data, tenant: req.tenantId, isActive: true });
+    return res.status(201).json({ success: true, course });
+  } catch (error) {
+    console.error('Failed to create curriculum course:', error);
+    if (error instanceof CourseCurriculumError || error.statusCode) {
+      return res.status(error.statusCode || 400).json({ success: false, message: error.message });
+    }
+    if (error.code === 11000) return res.status(409).json({ success: false, message: 'Course code already exists in this school' });
+    return res.status(500).json({ success: false, message: 'Failed to create curriculum course' });
+  }
+};
+
+const updateCurriculumCourse = async (req, res) => {
+  try {
+    const course = await Course.findOne(tenantFilter(req, { _id: req.params.courseId }));
+    if (!course) return res.status(404).json({ success: false, message: 'Course not found' });
+    if (!course.department || !course.programme) {
+      return res.status(409).json({ success: false, message: 'This course is not a curriculum course' });
+    }
+
+    const data = normalizeCurriculumCourse(req.body || {}, course);
+    await validateCurriculumReferences(req, data);
+    await validatePrerequisiteCourses(req, data);
+    Object.assign(course, data);
+    await course.save();
+    return res.status(200).json({ success: true, course });
+  } catch (error) {
+    console.error('Failed to update curriculum course:', error);
+    if (error instanceof CourseCurriculumError || error.statusCode) {
+      return res.status(error.statusCode || 400).json({ success: false, message: error.message });
+    }
+    if (error.code === 11000) return res.status(409).json({ success: false, message: 'Course code already exists in this school' });
+    return res.status(500).json({ success: false, message: 'Failed to update curriculum course' });
+  }
+};
+
+const deactivateCurriculumCourse = async (req, res) => {
+  try {
+    const course = await Course.findOne(tenantFilter(req, { _id: req.params.courseId }));
+    if (!course) return res.status(404).json({ success: false, message: 'Course not found' });
+    if (!course.department || !course.programme) {
+      return res.status(409).json({ success: false, message: 'This course is not a curriculum course' });
+    }
+    course.isActive = false;
+    await course.save();
+    return res.status(200).json({ success: true, course });
+  } catch (error) {
+    console.error('Failed to deactivate curriculum course:', error);
+    return res.status(500).json({ success: false, message: 'Failed to deactivate curriculum course' });
+  }
+};
 
 const createAcademicSession = async (req, res) => {
   try {
@@ -139,6 +300,18 @@ const createCourseOffering = async (req, res) => {
     if (!courseRecord || !programmeRecord || !sessionRecord || !semesterRecord) {
       return res.status(404).json({ success: false, message: 'Course, programme, session, or semester not found' });
     }
+    if (courseRecord.isActive === false) {
+      return res.status(409).json({ success: false, message: 'Deactivated courses cannot be offered' });
+    }
+    if (courseRecord.department && String(courseRecord.department) !== String(programmeRecord.department)) {
+      return res.status(400).json({ success: false, message: 'Course does not belong to the selected programme department' });
+    }
+    if (courseRecord.department && !courseRecord.programme) {
+      return res.status(400).json({ success: false, message: 'Curriculum courses must be assigned to a programme before they can be offered' });
+    }
+    if (courseRecord.programme && String(courseRecord.programme) !== String(programmeRecord._id)) {
+      return res.status(400).json({ success: false, message: 'Course is assigned to a different programme' });
+    }
 
     const offering = await CourseOffering.create({
       tenant: req.tenantId,
@@ -160,8 +333,9 @@ const createCourseOffering = async (req, res) => {
 const listCourseOfferings = async (req, res) => {
   const query = tenantFilter(req);
   let admission = null;
+  let currentLevel = null;
   if (req.auth?.role === 'student') {
-    const student = await Student.findOne(tenantFilter(req, { _id: req.auth.id })).select('email');
+    const student = await Student.findOne(tenantFilter(req, { _id: req.auth.id })).select('email currentLevel');
     if (!student) return res.status(404).json({ success: false, message: 'Student not found' });
     admission = await findAcceptedAdmission(req, student.email);
     if (!admission) {
@@ -173,6 +347,15 @@ const listCourseOfferings = async (req, res) => {
       });
     }
     const departmentId = admission.departmentId?._id || admission.departmentId;
+    currentLevel = student.currentLevel || admission.admissionLevel;
+    if (!currentLevel) {
+      return res.status(200).json({
+        success: true,
+        admission: { department: admission.departmentId, level: null },
+        offerings: [],
+        message: 'Your current academic level is not assigned. Contact the registrar.'
+      });
+    }
     if (!departmentId) {
       return res.status(200).json({
         success: true,
@@ -181,13 +364,25 @@ const listCourseOfferings = async (req, res) => {
         message: 'The accepted admission has no department linked'
       });
     }
+    const admittedProgramme = await resolveAdmissionProgramme(req, admission, departmentId);
+    if (!admittedProgramme) {
+      return res.status(200).json({
+        success: true,
+        admission: { department: admission.departmentId, level: currentLevel },
+        offerings: [],
+        message: 'The admitted programme is not linked to an academic programme. Ask the school administrator to configure it.'
+      });
+    }
     query.status = 'open';
-    query.programme = {
-      $in: await Programme.distinct(
-        '_id',
-        tenantFilter(req, { department: departmentId })
-      )
+    query.course = {
+      $in: await Course.distinct('_id', tenantFilter(req, {
+        department: departmentId,
+        programme: admittedProgramme._id,
+        level: currentLevel,
+        isActive: true
+      }))
     };
+    query.programme = admittedProgramme._id;
   } else if (req.query.status) {
     query.status = req.query.status;
   }
@@ -208,7 +403,8 @@ const listCourseOfferings = async (req, res) => {
     admission: admission ? {
       faculty: admission.facultyId,
       department: admission.departmentId,
-      course: admission.course
+      course: admission.course,
+      level: currentLevel
     } : null,
     offerings
   });
@@ -219,7 +415,7 @@ const registerForOffering = async (req, res) => {
     const { offering, units } = req.body;
     if (!offering) return res.status(400).json({ success: false, message: 'Course offering is required' });
 
-    const student = await Student.findOne(tenantFilter(req, { _id: req.auth.id })).select('email');
+    const student = await Student.findOne(tenantFilter(req, { _id: req.auth.id })).select('email currentLevel');
     if (!student) return res.status(404).json({ success: false, message: 'Student not found' });
     const admission = await findAcceptedAdmission(req, student.email);
     if (!admission) {
@@ -233,7 +429,21 @@ const registerForOffering = async (req, res) => {
     if (!programmeMatchesAdmission(offeringRecord.programme, admission)) {
       return res.status(403).json({ success: false, message: 'This course is outside your admitted department' });
     }
-
+    const departmentId = admission.departmentId?._id || admission.departmentId;
+    const admittedProgramme = await resolveAdmissionProgramme(req, admission, departmentId);
+    if (!admittedProgramme || String(offeringRecord.programme._id) !== String(admittedProgramme._id)) {
+      return res.status(403).json({ success: false, message: 'This course is outside your admitted programme' });
+    }
+    const course = await Course.findOne(tenantFilter(req, {
+      _id: offeringRecord.course,
+      department: departmentId,
+      programme: admittedProgramme._id,
+      level: student.currentLevel || admission.admissionLevel,
+      isActive: true
+    }));
+    if (!course || !(student.currentLevel || admission.admissionLevel)) {
+      return res.status(403).json({ success: false, message: 'This course is not available for your admitted department and current level' });
+    }
     const existingCount = await CourseRegistration.countDocuments(tenantFilter(req, {
       offering: offeringRecord._id,
       status: { $in: ['pending', 'registered'] }
@@ -248,7 +458,7 @@ const registerForOffering = async (req, res) => {
       offering: offeringRecord._id,
       academicSession: offeringRecord.academicSession,
       semester: offeringRecord.semester,
-      units: units ?? 3,
+      units: course.creditUnits || units || 3,
       status: 'pending'
     });
     res.status(201).json({ success: true, registration });
@@ -298,6 +508,10 @@ const listCourseRegistrations = async (req, res) => {
 };
 
 module.exports = {
+  listCurriculumCourses,
+  createCurriculumCourse,
+  updateCurriculumCourse,
+  deactivateCurriculumCourse,
   createAcademicSession,
   listAcademicSessions,
   createSemester,

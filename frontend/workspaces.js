@@ -5,6 +5,8 @@
     faculties: [],
     departments: [],
     courses: [],
+    curriculumCourses: [],
+    curriculumMessage: '',
     sessions: [],
     semesters: [],
     programmes: [],
@@ -349,10 +351,18 @@
         <section class="panel"><div class="panel-header"><h3>Create faculty</h3></div><div class="panel-body"><form id="faculty-create-form"><div class="form-grid">${field('Faculty name', 'name', { required: true })}${field('Display order', 'order', { type: 'number', min: 0, value: 0 })}${field('Description', 'description', { textarea: true, full: true })}${field('Icon name', 'icon')}</div><div class="form-actions"><button class="btn btn-primary" type="submit">Add faculty</button></div></form></div></section>
         <section class="panel"><div class="panel-header"><h3>Create department</h3></div><div class="panel-body"><form id="department-create-form"><div class="form-grid">${field('Department name', 'name', { required: true })}${selectField('Faculty', 'faculty', optionRows(state.faculties, '_id', 'name'), true)}${field('Description', 'description', { textarea: true, full: true })}${field('First course name (optional)', 'courseName')}${field('Course code', 'courseCode')}${selectField('Course type', 'courseType', ['BSc','MSc','PhD','BEng','MEng','BBA','MBA','BA','MA','LLB','LLM','MBBS','B.Ed','M.Ed'].map(value => ({ value, label: value })))}</div><div class="form-actions"><button class="btn btn-primary" type="submit">Add department</button></div></form></div></section>
       </div>
-      <section class="panel" style="margin-top:16px"><div class="panel-header"><h3>Legacy course catalogue</h3></div><div class="panel-body"><p>These courses power the admin course APIs. A course must have an instructor, meeting time, duration, capacity, and weekdays.</p><form id="course-create-form"><div class="form-grid">${field('Course ID', 'courseId', { required: true })}${field('Course name', 'name', { required: true })}${selectField('Instructor (staff)', 'instructor', optionRows(state.staff, '_id', item => `${item.firstName} ${item.lastName} — ${item.email}`), true)}${field('Description', 'description', { textarea: true, full: true })}${field('Maximum students', 'maxStudents', { type: 'number', min: 1, required: true })}${field('Duration', 'duration', { placeholder: 'e.g. 12 weeks', required: true })}${field('Start time', 'startTime', { type: 'time', required: true })}${field('End time', 'endTime', { type: 'time', required: true })}<div class="field full"><span class="field-label">Days</span><div class="toolbar-actions">${['MONDAY','TUESDAY','WEDNESDAY','THURSDAY','FRIDAY','SATURDAY','SUNDAY'].map(day => `<label><input type="checkbox" name="days" value="${day}"> ${day.slice(0,3)}</label>`).join('')}</div></div></div><div class="form-actions"><button class="btn btn-primary" type="submit">Create course</button></div></form></div><div id="catalogue-course-list" class="table-wrap"></div></section>
+      <section class="panel" style="margin-top:16px"><div class="panel-header"><h3>Curriculum courses</h3></div><div class="panel-body"><p>Manage department course requirements separately from scheduled class offerings. Entries default to <strong>Sample</strong>; mark a course verified only when you record its authoritative curriculum source.</p><div id="curriculum-reference-errors"></div><form id="curriculum-course-form"><div class="form-grid">${curriculumCourseFields()}<div class="form-actions full"><button class="btn btn-primary" type="submit">Add curriculum course</button></div></div></form></div><div id="curriculum-course-list" class="table-wrap"><div class="skeleton"></div></div></section>
+      <section class="panel" style="margin-top:16px"><div class="panel-header"><h3>Idempotent curriculum import</h3></div><div class="panel-body"><p>Import an array of course objects with the same fields as the form. Include the department and programme IDs from this school's catalogue. Existing course codes are skipped, not overwritten.</p><form id="curriculum-seed-form"><div class="form-grid">${field('Curriculum JSON', 'coursesJson', { textarea: true, full: true, required: true, placeholder: '[{\"courseId\":\"CSC101\",\"name\":\"Introduction to Computing\",\"department\":\"DEPARTMENT_ID\",\"programme\":\"PROGRAMME_ID\",\"creditUnits\":3,\"level\":\"100L\",\"semester\":1,\"classification\":\"core\",\"prerequisites\":[],\"curriculumStatus\":\"sample\"}]' })}</div><div class="form-actions"><button class="btn btn-secondary" type="submit">Import curriculum</button></div></form></div></section>
+      <section class="panel" style="margin-top:16px"><div class="panel-header"><h3>Legacy course catalogue</h3></div><div class="panel-body"><p>These courses power the legacy admin course APIs. A course must have an instructor, meeting time, duration, capacity, and weekdays.</p><form id="course-create-form"><div class="form-grid">${field('Course ID', 'courseId', { required: true })}${field('Course name', 'name', { required: true })}${selectField('Instructor (staff)', 'instructor', optionRows(state.staff, '_id', item => `${item.firstName} ${item.lastName} — ${item.email}`), true)}${field('Description', 'description', { textarea: true, full: true })}${field('Maximum students', 'maxStudents', { type: 'number', min: 1, required: true })}${field('Duration', 'duration', { placeholder: 'e.g. 12 weeks', required: true })}${field('Start time', 'startTime', { type: 'time', required: true })}${field('End time', 'endTime', { type: 'time', required: true })}<div class="field full"><span class="field-label">Days</span><div class="toolbar-actions">${['MONDAY','TUESDAY','WEDNESDAY','THURSDAY','FRIDAY','SATURDAY','SUNDAY'].map(day => `<label><input type="checkbox" name="days" value="${day}"> ${day.slice(0,3)}</label>`).join('')}</div></div></div><div class="form-actions"><button class="btn btn-primary" type="submit">Create course</button></div></form></div><div id="catalogue-course-list" class="table-wrap"></div></section>
       <div class="dashboard-grid" style="margin-top:16px"><section class="panel"><div class="panel-header"><h3>Faculties</h3></div><div id="faculty-list" class="table-wrap"></div></section><section class="panel"><div class="panel-header"><h3>Departments</h3></div><div id="department-list" class="table-wrap"></div></section></div>`;
     page('Academic catalogues', 'School administration', content);
     await loadCatalogue();
+  }
+
+  function curriculumCourseFields(course = {}) {
+    const departments = `<div class="field"><label for="department">Department</label><select id="department" name="department" required><option value="">Choose department</option>${state.departments.map(item => `<option value="${h(item._id)}" ${String(course.department?._id || course.department || '') === String(item._id) ? 'selected' : ''}>${h(item.name)}</option>`).join('')}</select></div>`;
+    const programmes = `<div class="field"><label for="programme">Programme</label><select id="programme" name="programme" required><option value="">Choose programme</option>${state.programmes.map(item => `<option value="${h(item._id)}" ${String(course.programme?._id || course.programme || '') === String(item._id) ? 'selected' : ''}>${h(`${item.code} — ${item.name} (${item.durationSemesters} semesters)`)}</option>`).join('')}</select></div>`;
+    return `${field('Course code', 'courseId', { value: course.courseId || '', required: true })}${field('Course title', 'name', { value: course.name || '', required: true })}${departments}${programmes}${field('Credit units', 'creditUnits', { type: 'number', min: 1, value: course.creditUnits || '', required: true })}${selectField('Level', 'level', ['100L','200L','300L','400L','500L','600L'].map(value => ({ value, label: value })), true)}${selectField('Semester', 'semester', [{ value: 1, label: 'First semester' }, { value: 2, label: 'Second semester' }], true)}${selectField('Requirement', 'classification', ['core','elective'].map(value => ({ value, label: value })), true)}${selectField('Curriculum status', 'curriculumStatus', ['sample','verified'].map(value => ({ value, label: value })), true)}${field('Source reference (required when verified)', 'sourceReference', { value: course.sourceReference || '' })}${field('Prerequisite course codes (comma-separated)', 'prerequisites', { value: (course.prerequisites || []).join(', '), full: true })}${field('Description', 'description', { value: course.description || '', textarea: true, full: true })}`;
   }
 
   async function loadCatalogue() {
@@ -360,17 +370,25 @@
       SchoolApi.request('/faculties'),
       SchoolApi.request('/departments?includeInactive=true'),
       SchoolApi.request('/admin/get-all-courses'),
-      SchoolApi.request('/admin/get-all-staff')
+      SchoolApi.request('/admin/get-all-staff'),
+      SchoolApi.request('/academics/programmes'),
+      SchoolApi.request('/academics/courses?includeInactive=true')
     ]);
-    const [facultiesResult, departmentsResult, coursesResult, staffResult] = results;
+    const [facultiesResult, departmentsResult, coursesResult, staffResult, programmesResult, curriculumResult] = results;
     state.faculties = facultiesResult.status === 'fulfilled' ? facultiesResult.value || [] : [];
     state.departments = departmentsResult.status === 'fulfilled' ? departmentsResult.value.departments || [] : [];
-    state.courses = coursesResult.status === 'fulfilled' ? coursesResult.value.courses || [] : [];
+    state.courses = coursesResult.status === 'fulfilled'
+      ? (coursesResult.value.courses || []).filter(item => !item.department)
+      : [];
     state.staff = staffResult.status === 'fulfilled' ? staffResult.value.staff || [] : [];
+    state.programmes = programmesResult.status === 'fulfilled' ? programmesResult.value.programmes || [] : [];
+    state.curriculumCourses = curriculumResult.status === 'fulfilled' ? curriculumResult.value.courses || [] : [];
 
     const facultyTarget = document.getElementById('faculty-list');
     const departmentTarget = document.getElementById('department-list');
     const courseTarget = document.getElementById('catalogue-course-list');
+    const curriculumTarget = document.getElementById('curriculum-course-list');
+    const curriculumReferenceErrors = document.getElementById('curriculum-reference-errors');
     if (!facultyTarget) return;
     const facultySelect = document.querySelector('#department-create-form [name="faculty"]');
     if (facultySelect) facultySelect.innerHTML = `<option value="">Choose faculty</option>${optionRows(state.faculties, '_id', 'name').map(item => `<option value="${h(item.value)}">${h(item.label)}</option>`).join('')}`;
@@ -382,6 +400,25 @@
       : state.departments.length ? `<table><thead><tr><th>Department</th><th>Faculty</th><th>Courses</th><th>Actions</th></tr></thead><tbody>${state.departments.map(item => `<tr><td>${h(item.name)}</td><td>${h(item.faculty?.name || '-')}</td><td>${h(item.courses?.length || 0)}</td><td><button class="btn btn-sm btn-outline" data-edit-catalogue="department" data-id="${h(item._id)}">Edit</button><button class="btn btn-sm btn-secondary" data-add-department-course="${h(item._id)}">Add course</button><button class="btn btn-sm btn-danger" data-delete-catalogue="department" data-id="${h(item._id)}">Delete</button></td></tr>`).join('')}</tbody></table>` : emptyTable([], 'No active departments.');
     courseTarget.innerHTML = coursesResult.status === 'rejected' ? alertBox(coursesResult.reason.message, true)
       : state.courses.length ? `<table><thead><tr><th>Course</th><th>Instructor</th><th>Capacity</th><th>Days</th><th>Actions</th></tr></thead><tbody>${state.courses.map(item => `<tr><td><strong>${h(item.name)}</strong><br>${h(item.courseId)}</td><td>${h(item.instructor?.firstName ? `${item.instructor.firstName} ${item.instructor.lastName}` : 'Instructor')}</td><td>${h(item.maxStudents)}</td><td>${h((item.days || []).join(', '))}</td><td><button class="btn btn-sm btn-outline" data-edit-catalogue="course" data-id="${h(item._id)}">Edit</button><button class="btn btn-sm btn-danger" data-delete-catalogue="course" data-id="${h(item._id)}">Delete</button></td></tr>`).join('')}</tbody></table>` : emptyTable([], 'No courses configured.');
+    const curriculumForm = document.getElementById('curriculum-course-form');
+    if (curriculumForm) {
+      for (const [name, entries] of [
+        ['department', optionRows(state.departments, '_id', 'name')],
+        ['programme', optionRows(state.programmes, '_id', item => `${item.code} — ${item.name}`)]
+      ]) {
+        const select = curriculumForm.elements[name];
+        if (!select) continue;
+        const selected = select.value;
+        select.innerHTML = `<option value="">${name === 'programme' ? 'Any programme in department' : 'Choose department'}</option>${entries.map(item => `<option value="${h(item.value)}">${h(item.label)}</option>`).join('')}`;
+        select.value = selected;
+      }
+    }
+    curriculumTarget.innerHTML = curriculumResult.status === 'rejected' ? alertBox(curriculumResult.reason.message, true)
+      : state.curriculumCourses.length ? `<table><thead><tr><th>Course</th><th>Department / programme</th><th>Level / semester</th><th>Units</th><th>Type</th><th>Source</th><th>State</th><th>Actions</th></tr></thead><tbody>${state.curriculumCourses.map(item => `<tr><td><strong>${h(item.courseId)}</strong><br>${h(item.name)}</td><td>${h(item.department?.name || '-')}<br>${h(item.programme?.name || 'All programmes')}</td><td>${h(item.level)} / ${item.semester === 1 ? 'First' : 'Second'}</td><td>${h(item.creditUnits)}</td><td>${h(item.classification)}</td><td>${h(item.curriculumStatus === 'sample' ? 'Sample · review' : item.sourceReference)}</td><td>${status(item.isActive ? 'Active' : 'Inactive')}</td><td><button class="btn btn-sm btn-outline" data-edit-curriculum-course="${h(item._id)}">Edit</button>${item.isActive ? `<button class="btn btn-sm btn-danger" data-deactivate-curriculum-course="${h(item._id)}">Deactivate</button>` : ''}</td></tr>`).join('')}</tbody></table>` : emptyTable([], 'No curriculum courses. Add one or import a school-reviewed JSON curriculum.');
+    curriculumReferenceErrors.innerHTML = [
+      departmentsResult.status === 'rejected' ? alertBox(departmentsResult.reason.message, true) : '',
+      programmesResult.status === 'rejected' ? alertBox(programmesResult.reason.message, true) : ''
+    ].join('');
     if (staffResult.status === 'rejected') {
       document.getElementById('course-create-form').insertAdjacentHTML('beforebegin', alertBox(staffResult.reason.message, true));
     }
@@ -399,6 +436,7 @@
         <section class="panel"><div class="panel-header"><h3>Semester</h3></div><div class="panel-body"><form id="semester-form"><div class="form-grid">${selectField('Academic session', 'academicSession', optionRows(state.sessions, '_id', item => `${item.name} (${item.code})`), true)}${field('Name', 'name', { required: true })}${field('Code', 'code', { required: true })}${field('Start date', 'startDate', { type: 'date', required: true })}${field('End date', 'endDate', { type: 'date', required: true })}${selectField('Status', 'status', ['draft','upcoming','active','closed'].map(value => ({ value, label: value })), true)}</div><div class="form-actions"><button class="btn btn-primary" type="submit">Create semester</button></div></form></div></section>
         <section class="panel"><div class="panel-header"><h3>Programme</h3></div><div class="panel-body"><form id="programme-form"><div class="form-grid">${selectField('Faculty', 'faculty', optionRows(state.faculties, '_id', 'name'), true)}${selectField('Department', 'department', optionRows(state.departments, '_id', 'name'), true)}${field('Programme name', 'name', { required: true })}${field('Code', 'code', { required: true })}${selectField('Level', 'level', ['diploma','undergraduate','postgraduate','masters','doctoral'].map(value => ({ value, label: value })), true)}${field('Duration (semesters)', 'durationSemesters', { type: 'number', min: 1, required: true })}</div><div class="form-actions"><button class="btn btn-primary" type="submit">Create programme</button></div></form></div></section>
       </div>` : ''}
+      ${role() === 'student' ? `<section class="panel" style="margin-top:16px"><div class="panel-header"><div><h3>Curriculum for your level</h3><span class="muted">Core and elective course requirements</span></div></div><div id="student-curriculum-list" class="table-wrap"><div class="skeleton"></div></div></section>` : ''}
       <section class="panel" style="margin-top:16px"><div class="panel-header"><h3>Course offering</h3></div>${isAdmin() ? `<div class="panel-body"><form id="academic-offering-form"><div class="form-grid">${selectField('Course', 'course', optionRows(state.courses, '_id', item => `${item.courseId} — ${item.name}`), true)}${selectField('Programme', 'programme', optionRows(state.programmes, '_id', item => `${item.code} — ${item.name}`), true)}${selectField('Session', 'academicSession', optionRows(state.sessions, '_id', item => `${item.code} — ${item.name}`), true)}${selectField('Semester', 'semester', optionRows(state.semesters, '_id', item => `${item.code} — ${item.name}`), true)}${selectField('Lecturer', 'lecturer', optionRows(state.staff, '_id', item => `${item.firstName} ${item.lastName}`))}${field('Capacity', 'capacity', { type: 'number', min: 1, required: true })}${selectField('Status', 'status', ['draft','open','closed','cancelled'].map(value => ({ value, label: value })), true)}</div><div class="form-actions"><button class="btn btn-primary" type="submit">Create offering</button></div></form></div>` : ''}<div id="offering-list" class="table-wrap"><div class="skeleton"></div></div></section>
       ${role() === 'student' ? `<section class="panel" style="margin-top:16px"><div class="panel-header"><h3>My course registrations</h3><span class="muted">Requests require school approval</span></div><div id="student-course-registration-list" class="table-wrap"><div class="skeleton"></div></div></section>` : ''}
       <div class="dashboard-grid" style="margin-top:16px"><section class="panel"><div class="panel-header"><h3>Sessions and semesters</h3></div><div id="academic-calendar-list" class="table-wrap"></div></section><section class="panel"><div class="panel-header"><h3>Programmes</h3></div><div id="programme-list" class="table-wrap"></div></section></div>
@@ -417,9 +455,10 @@
       SchoolApi.request('/departments'),
       isAdmin() ? SchoolApi.request('/admin/get-all-courses') : Promise.resolve({ courses: [] }),
       isAdmin() ? SchoolApi.request('/admin/get-all-staff') : Promise.resolve({ staff: [] }),
+      role() === 'student' ? SchoolApi.request('/academics/courses') : Promise.resolve({ courses: [], message: '' }),
       canManageRegistrations() || role() === 'student' ? SchoolApi.request('/academics/registrations') : Promise.resolve({ registrations: [] })
     ]);
-    const [sessions, semesters, programmes, offerings, faculties, departments, courses, staff, registrations] = calls;
+    const [sessions, semesters, programmes, offerings, faculties, departments, courses, staff, curriculum, registrations] = calls;
     state.sessions = sessions.status === 'fulfilled' ? sessions.value.sessions || [] : [];
     state.semesters = semesters.status === 'fulfilled' ? semesters.value.semesters || [] : [];
     state.programmes = programmes.status === 'fulfilled' ? programmes.value.programmes || [] : [];
@@ -428,6 +467,8 @@
     state.departments = departments.status === 'fulfilled' ? departments.value.departments || [] : [];
     state.courses = courses.status === 'fulfilled' ? courses.value.courses || [] : [];
     state.staff = staff.status === 'fulfilled' ? staff.value.staff || [] : [];
+    state.curriculumCourses = curriculum.status === 'fulfilled' ? curriculum.value.courses || [] : [];
+    state.curriculumMessage = curriculum.status === 'fulfilled' ? curriculum.value.message || '' : curriculum.reason.message;
     state.courseRegistrations = registrations.status === 'fulfilled' ? registrations.value.registrations || [] : [];
     state.studentAdmission = offerings.status === 'fulfilled' ? offerings.value.admission || null : null;
     const err = result => result.status === 'rejected' ? alertBox(result.reason.message, true) : '';
@@ -435,6 +476,17 @@
     const programmeTarget = document.getElementById('programme-list');
     const offeringTarget = document.getElementById('offering-list');
     if (!calendar) return;
+    const curriculumTarget = document.getElementById('student-curriculum-list');
+    if (curriculumTarget) {
+      if (curriculum.status === 'rejected') {
+        curriculumTarget.innerHTML = alertBox(curriculum.reason.message, true);
+      } else if (state.curriculumCourses.length) {
+        const needsReview = state.curriculumCourses.some(course => course.curriculumStatus === 'sample');
+        curriculumTarget.innerHTML = `${needsReview ? `<div class="panel-body">${alertBox('Courses marked Sample have not been verified against the school-approved curriculum. Confirm them with the registrar before registration.', false)}</div>` : ''}<table><thead><tr><th>Code</th><th>Course</th><th>Semester</th><th>Units</th><th>Requirement</th><th>Prerequisites</th><th>Source</th></tr></thead><tbody>${state.curriculumCourses.map(course => `<tr><td><strong>${h(course.courseId)}</strong></td><td>${h(course.name)}</td><td>${course.semester === 1 ? 'First' : 'Second'}</td><td>${h(course.creditUnits)}</td><td>${h(course.classification)}</td><td>${h((course.prerequisites || []).join(', ') || 'None')}</td><td>${h(course.curriculumStatus === 'sample' ? 'Sample · review' : course.sourceReference)}</td></tr>`).join('')}</tbody></table>`;
+      } else {
+        curriculumTarget.innerHTML = emptyTable([], state.curriculumMessage || 'No curriculum courses are configured for your level yet.');
+      }
+    }
     const semesterSession = document.querySelector('#semester-form [name="academicSession"]');
     if (semesterSession) semesterSession.innerHTML = `<option value="">Choose academic session</option>${optionRows(state.sessions, '_id', item => `${item.name} (${item.code})`).map(item => `<option value="${h(item.value)}">${h(item.label)}</option>`).join('')}`;
     const programmeFaculty = document.querySelector('#programme-form [name="faculty"]');
@@ -963,6 +1015,30 @@
 
       const editEntity = event.target.closest('[data-edit-catalogue]');
       if (editEntity) return editCatalogue(editEntity.dataset.editCatalogue, editEntity.dataset.id);
+      const editCurriculumCourse = event.target.closest('[data-edit-curriculum-course]');
+      if (editCurriculumCourse) {
+        const course = state.curriculumCourses.find(item => String(item._id) === String(editCurriculumCourse.dataset.editCurriculumCourse));
+        if (!course) return SchoolApp.toast('Course is no longer loaded. Refresh and try again.', 'error');
+        openFormModal('Edit curriculum course', 'curriculum-course-edit-form', `<div class="form-grid">${curriculumCourseFields(course)}</div>`, { id: course._id });
+        const form = document.getElementById('curriculum-course-edit-form');
+        form.elements.level.value = course.level;
+        form.elements.semester.value = course.semester;
+        form.elements.classification.value = course.classification;
+        form.elements.curriculumStatus.value = course.curriculumStatus;
+        return;
+      }
+      const deactivateCurriculumCourse = event.target.closest('[data-deactivate-curriculum-course]');
+      if (deactivateCurriculumCourse) {
+        if (!confirmAction('Deactivate this curriculum course? It will no longer appear to students.')) return;
+        try {
+          await SchoolApi.request(`/academics/courses/${encodeURIComponent(deactivateCurriculumCourse.dataset.deactivateCurriculumCourse)}/deactivate`, { method: 'PATCH' });
+          SchoolApp.toast('Curriculum course deactivated');
+          await loadCatalogue();
+        } catch (error) {
+          SchoolApp.toast(error.message, 'error');
+        }
+        return;
+      }
       const addCourse = event.target.closest('[data-add-department-course]');
       if (addCourse) return addDepartmentCourse(addCourse.dataset.addDepartmentCourse);
       const deleteEntity = event.target.closest('[data-delete-catalogue]');
@@ -1192,7 +1268,7 @@
       const known = [
         'contact-form','visit-form','support-form','student-profile-form','staff-password-form','generic-file-form',
         'application-email-lookup',
-        'school-settings-form','faculty-create-form','department-create-form','course-create-form',
+        'school-settings-form','faculty-create-form','department-create-form','course-create-form','curriculum-course-form','curriculum-course-edit-form','curriculum-seed-form',
         'academic-session-form','semester-form','programme-form','academic-offering-form',
         'assignment-create-form','attendance-form','material-form','exam-create-form','exam-result-form',
         'invoice-create-form','faculty-edit-form','department-edit-form','course-edit-form','department-course-form',
@@ -1281,6 +1357,38 @@
           await createDepartment(form);
         } else if (id === 'course-create-form') {
           await createLegacyCourse(form);
+        } else if (id === 'curriculum-course-form' || id === 'curriculum-course-edit-form') {
+          data.creditUnits = Number(data.creditUnits);
+          data.semester = Number(data.semester);
+          data.prerequisites = String(data.prerequisites || '').split(/[,\n;]/).map(code => code.trim()).filter(Boolean);
+          const context = JSON.parse(form.closest('.modal-backdrop')?.dataset.context || '{}');
+          const endpoint = id === 'curriculum-course-form'
+            ? '/academics/courses'
+            : `/academics/courses/${encodeURIComponent(context.id)}`;
+          await SchoolApi.request(endpoint, {
+            method: id === 'curriculum-course-form' ? 'POST' : 'PUT',
+            body: JSON.stringify(data)
+          });
+          SchoolApp.toast(id === 'curriculum-course-form' ? 'Curriculum course added' : 'Curriculum course updated');
+          form.closest('.modal-backdrop')?.remove();
+          if (id === 'curriculum-course-form') form.reset();
+          await loadCatalogue();
+        } else if (id === 'curriculum-seed-form') {
+          let curriculum;
+          try {
+            curriculum = JSON.parse(data.coursesJson);
+          } catch (_) {
+            throw new Error('Curriculum JSON must be valid JSON');
+          }
+          const courses = Array.isArray(curriculum) ? curriculum : curriculum?.courses;
+          if (!Array.isArray(courses) || !courses.length) throw new Error('Provide a non-empty array of course objects');
+          const result = await SchoolApi.request('/seed/courses', {
+            method: 'POST',
+            body: JSON.stringify({ courses })
+          });
+          SchoolApp.toast(`${result.message} Created: ${result.created}; skipped: ${result.skipped}.`);
+          form.reset();
+          await loadCatalogue();
         } else if (id === 'academic-session-form') {
           await SchoolApi.request('/academics/sessions', { method: 'POST', body: JSON.stringify(data) });
           SchoolApp.toast('Academic session created');

@@ -414,10 +414,19 @@ const editCourse = async (req, res) => {
     const { courseId } = req.params;
     const updates = req.body;
     try {
-        const course = await Course.findOneAndUpdate(tenantFilter(req, { _id: courseId }), updates, { new: true });
+        const course = await Course.findOne(tenantFilter(req, { _id: courseId }));
         if (!course) {
             return res.status(404).json({ message: "Course not found" });
         }
+        if (course.department || course.programme) {
+            return res.status(409).json({ message: "Use the academic curriculum editor to update this course" });
+        }
+        const editableFields = ['courseId', 'name', 'description', 'instructor', 'instructorModel', 'maxStudents', 'duration', 'startTime', 'endTime', 'days', 'isActive'];
+        const safeUpdates = Object.fromEntries(
+            Object.entries(updates || {}).filter(([field]) => editableFields.includes(field))
+        );
+        Object.assign(course, safeUpdates);
+        await course.save();
 
         // Send course update notification email to instructor
         try {
@@ -447,10 +456,14 @@ const editCourse = async (req, res) => {
 const deleteCourse = async (req, res) => {
     const { courseId } = req.params;
     try {
-        const deletedCourse = await Course.findOneAndDelete(tenantFilter(req, { _id: courseId }));
-        if (!deletedCourse) {
+        const course = await Course.findOne(tenantFilter(req, { _id: courseId }));
+        if (!course) {
             return res.status(404).json({ message: "Course not found" });
         }
+        if (course.department || course.programme) {
+            return res.status(409).json({ message: "Curriculum courses cannot be deleted; deactivate them in the academic curriculum editor" });
+        }
+        const deletedCourse = await Course.findOneAndDelete(tenantFilter(req, { _id: courseId }));
 
         // Send course deletion notification email to instructor
         try {
@@ -477,15 +490,25 @@ const deleteCourse = async (req, res) => {
 
 const getAllCourses = async (req, res) => {
     try {
-        const courses = await Course.find(tenantFilter(req)).populate({
-            path: 'instructor',
-            select: 'firstName lastName email'
-        });
+        const courses = await Course.find(tenantFilter(req))
+            .populate({ path: 'instructor', select: 'firstName lastName email' })
+            .populate({ path: 'department', select: 'name departmentId' })
+            .populate({ path: 'programme', select: 'name code durationSemesters' });
         const formattedCourses = courses.map(course => ({
             _id: course._id,
             courseId: course.courseId,
             name: course.name,
             description: course.description,
+            department: course.department,
+            programme: course.programme,
+            creditUnits: course.creditUnits,
+            level: course.level,
+            semester: course.semester,
+            classification: course.classification,
+            prerequisites: course.prerequisites,
+            curriculumStatus: course.curriculumStatus,
+            sourceReference: course.sourceReference,
+            isActive: course.isActive,
             instructor: course.instructor,
             instructorModel: course.instructorModel,
             maxStudents: course.maxStudents,
