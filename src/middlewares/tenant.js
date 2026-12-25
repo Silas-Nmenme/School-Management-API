@@ -1,4 +1,5 @@
 const Tenant = require('../models/tenant.schema');
+const schoolContext = require('../utils/school-context');
 
 const tenantFilter = (req, filter = {}) => {
   if (!req.tenantId) {
@@ -45,7 +46,7 @@ const resolveTenant = async (req, res, next) => {
 
     req.tenant = tenant;
     req.tenantId = tenant._id;
-    next();
+    schoolContext.run(tenant, () => next());
   } catch (error) {
     console.error('Tenant resolution error:', error);
     res.status(500).json({ success: false, message: 'Failed to resolve school portal' });

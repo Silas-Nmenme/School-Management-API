@@ -295,6 +295,7 @@
   }
 
   async function loadPlatform() {
+    window.EdvoraPlatform.stats();
     const target = document.getElementById('platform-content');
     try {
       const data = await SchoolApi.request('/tenants/platform');

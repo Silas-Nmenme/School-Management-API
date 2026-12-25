@@ -3,6 +3,9 @@ const Subscription = require('../models/subscription.schema');
 const Admin = require('../models/admin.schema');
 const TenantMembership = require('../models/tenant-membership.schema');
 const bcrypt = require('bcryptjs');
+const Student = require('../models/student.schema');
+const Staff = require('../models/staff.schema');
+const Payment = require('../models/payment.schema');
 
 const { getEmailService } = require('../emails/service');
 
@@ -134,6 +137,28 @@ const registerTenant = async (req, res) => {
       return res.status(400).json({ success: false, message: error.message });
     }
     res.status(500).json({ success: false, message: 'Failed to register school' });
+  }
+};
+
+const getPlatformStats = async (req, res) => {
+  try {
+    const group = (Model, field) => Model.aggregate([{ $group: { _id: `$${field}`, count: { $sum: 1 } } }]);
+    const toObject = (rows) => Object.fromEntries(rows.map((row) => [row._id || 'unknown', row.count]));
+    const soon = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000);
+    const [schools, plans, students, staff, admins, pending, endingTrials, revenue] = await Promise.all([
+      group(Tenant, 'status'),
+      group(Subscription, 'plan'),
+      Student.countDocuments(),
+      Staff.countDocuments(),
+      Admin.countDocuments({ role: { $ne: 'superadmin' } }),
+      Tenant.find({ status: 'pending' }).sort({ createdAt: 1 }).limit(10).select('name contactEmail createdAt').lean(),
+      Subscription.find({ status: 'trial', trialEndsAt: { $lte: soon } }).populate('tenant', 'name').limit(10).lean(),
+      Payment.aggregate([{ $match: { status: 'successful' } }, { $group: { _id: '$currency', total: { $sum: '$amountMinor' } } }])
+    ]);
+    res.status(200).json({ success: true, schools: toObject(schools), plans: toObject(plans), totals: { students, staff, admins }, pending, endingTrials, revenue });
+  } catch (error) {
+    console.error('Platform stats error:', error);
+    res.status(500).json({ success: false, message: 'Failed to load platform statistics' });
   }
 };
 
@@ -301,6 +326,7 @@ const listTenantMemberships = async (req, res) => {
 };
 
 module.exports = {
+  getPlatformStats,
   getPublicTenant,
   registerTenant,
   listTenants,

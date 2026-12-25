@@ -1,9 +1,44 @@
 const nodemailer = require('nodemailer');
 const fs = require('fs');
 const path = require('path');
+const schoolContext = require('../utils/school-context');
+
+const SITE = String(process.env.FRONTEND_URL || 'https://myedvora.vercel.app').split(',')[0].trim().replace(/\/$/, '');
+const escapeText = (value) => String(value ?? '').replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
+const schoolName = () => schoolContext.getStore()?.name || 'Edvora';
+const normalise = (key) => key.toLowerCase().replace(/_/g, '');
+
+// Fills placeholders and replaces the old hard-coded branding with the current school's
+const render = (html, variables = {}) => {
+  const school = schoolContext.getStore();
+  const name = escapeText(schoolName());
+  const values = {
+    schoolname: schoolName(),
+    supportemail: school?.contactEmail || process.env.SUPPORT_EMAIL || process.env.EMAIL_USER,
+    supportphone: school?.contactPhone || process.env.SUPPORT_PHONE || '',
+    admindashboardurl: frontendUrl('admin'),
+    staffportalurl: frontendUrl('staff'),
+    courseurl: frontendUrl('academics'),
+    updatedate: new Date().toLocaleDateString('en-GB'),
+    submissiondate: new Date().toLocaleDateString('en-GB'),
+    updatedby: 'A school administrator',
+    year: new Date().getFullYear(),
+    currentyear: new Date().getFullYear()
+  };
+  Object.entries(variables).forEach(([key, value]) => { values[normalise(key)] = value; });
+  return html
+    .replace(/https:\/\/via\.placeholder\.com\/[^"')\s]+/g, school?.logoUrl || `${SITE}/logo.png`)
+    .replace(/Bethel College|Student Management System/g, () => name)
+    .replace(/©\s*20\d\d/g, `© ${new Date().getFullYear()}`)
+    .replace(/\{\{\s*(\w+)\s*\}\}/g, (match, key) => {
+      const value = values[normalise(key)];
+      if (value === undefined) console.warn(`Email placeholder not filled: ${key}`);
+      return /content|section|nextsteps|block/.test(normalise(key)) ? String(value ?? '') : escapeText(value);
+    });
+};
 const frontendUrl = (route, user) => {
-    const tenantSlug = user?.tenantSlug || user?.tenant?.slug;
-    return `https://myedvora.vercel.app/${tenantSlug ? `?school=${encodeURIComponent(tenantSlug)}` : ''}#/${route}`;
+    const tenantSlug = user?.tenantSlug || user?.tenant?.slug || schoolContext.getStore()?.slug;
+    return `${SITE}/${tenantSlug ? `?school=${encodeURIComponent(tenantSlug)}` : ''}#/${route}`;
 };
 
 // Validate email credentials on startup
@@ -64,16 +99,12 @@ const sendTemplateEmail = async (to, subject, templateName, variables) => {
             htmlContent = `<p>${subject}</p><pre>${JSON.stringify(variables, null, 2)}</pre>`;
         }
 
-        // Replace template variables
-        Object.keys(variables).forEach(key => {
-            const regex = new RegExp(`{{${key}}}`, 'g');
-            htmlContent = htmlContent.replace(regex, variables[key]);
-        });
+        htmlContent = render(htmlContent, variables);
 
         const mailOptions = {
-            from: `"Student Management System" <${process.env.EMAIL_USER}>`,
+            from: `"${schoolName().replace(/"/g, '')}" <${process.env.EMAIL_USER}>`,
             to,
-            subject,
+            subject: subject.replace(/Student Management System/g, schoolName()),
             html: htmlContent
         };
 
@@ -89,7 +120,7 @@ const sendTemplateEmail = async (to, subject, templateName, variables) => {
 const sendEmail = async (to, subject, html) => {
     try {
         const mailOptions = {
-            from: `"Student Management System" <${process.env.EMAIL_USER}>`,
+            from: `"${schoolName().replace(/"/g, '')}" <${process.env.EMAIL_USER}>`,
             to,
             subject,
             html
@@ -118,8 +149,8 @@ const sendWelcomeEmail = async (studentData, password) => {
         registrationDate: studentData.registrationDate || new Date().toLocaleDateString(),
         loginUrl: frontendUrl('login', studentData),
         tempPassword: password || 'Check your email for password',
-        supportEmail: process.env.SUPPORT_EMAIL || 'support@example.com',
-        supportPhone: process.env.SUPPORT_PHONE || '+1-800-000-0000'
+        supportEmail: schoolContext.getStore()?.contactEmail || process.env.SUPPORT_EMAIL || process.env.EMAIL_USER,
+        supportPhone: schoolContext.getStore()?.contactPhone || process.env.SUPPORT_PHONE || ''
     };
 
     return await sendTemplateEmail(
@@ -169,8 +200,8 @@ const sendOtpEmail = async (studentData, otp) => {
         resetUrl: frontendUrl('reset', studentData),
         requestTime: new Date().toLocaleString(),
         otpExpiry: '10 minutes',
-        supportEmail: process.env.SUPPORT_EMAIL || 'support@example.com',
-        supportPhone: process.env.SUPPORT_PHONE || '+1-800-000-0000'
+        supportEmail: schoolContext.getStore()?.contactEmail || process.env.SUPPORT_EMAIL || process.env.EMAIL_USER,
+        supportPhone: schoolContext.getStore()?.contactPhone || process.env.SUPPORT_PHONE || ''
     };
 
     return await sendTemplateEmail(
@@ -191,8 +222,8 @@ const sendPasswordResetEmail = async (studentData) => {
         email: studentData.email || '',
         resetTime: new Date().toLocaleString(),
         loginUrl: frontendUrl('login', studentData),
-        supportEmail: process.env.SUPPORT_EMAIL || 'support@example.com',
-        supportPhone: process.env.SUPPORT_PHONE || '+1-800-000-0000'
+        supportEmail: schoolContext.getStore()?.contactEmail || process.env.SUPPORT_EMAIL || process.env.EMAIL_USER,
+        supportPhone: schoolContext.getStore()?.contactPhone || process.env.SUPPORT_PHONE || ''
     };
 
     return await sendTemplateEmail(
@@ -226,8 +257,8 @@ const sendAdminPromotionEmail = async (studentData) => {
         ADMIN_SUPPORT_EMAIL: process.env.SUPPORT_EMAIL || 'support@example.com',
         adminPortalUrl: frontendUrl('admin', studentData),
         promotionDate: new Date().toLocaleDateString(),
-        supportEmail: process.env.SUPPORT_EMAIL || 'support@example.com',
-        supportPhone: process.env.SUPPORT_PHONE || '+1-800-000-0000'
+        supportEmail: schoolContext.getStore()?.contactEmail || process.env.SUPPORT_EMAIL || process.env.EMAIL_USER,
+        supportPhone: schoolContext.getStore()?.contactPhone || process.env.SUPPORT_PHONE || ''
     };
 
     return await sendTemplateEmail(
@@ -244,7 +275,7 @@ const sendAdminPromotionEmail = async (studentData) => {
 const sendAdminNotificationEmail = async (adminEmail, subject, message, details = {}) => {
     const variables = {
         ADMIN_EMAIL: adminEmail || '',
-        MESSAGE: message || '',
+        MESSAGE: message || `${subject}. ${Object.values(details).filter((v) => typeof v === 'string').join(', ')}`,
         NOTIFICATION_TIME: new Date().toLocaleString(),
         ...details
     };
@@ -272,8 +303,8 @@ const sendCourseRegistrationEmail = async (studentData, courseData) => {
         instructorName: courseData.instructor?.Firstname || courseData.instructor?.firstName || courseData.instructor?.name || 'Instructor',
         updateDate: new Date().toLocaleDateString(),
         updateTime: new Date().toLocaleTimeString(),
-        supportEmail: process.env.SUPPORT_EMAIL || 'support@example.com',
-        supportPhone: process.env.SUPPORT_PHONE || '+1-800-000-0000'
+        supportEmail: schoolContext.getStore()?.contactEmail || process.env.SUPPORT_EMAIL || process.env.EMAIL_USER,
+        supportPhone: schoolContext.getStore()?.contactPhone || process.env.SUPPORT_PHONE || ''
     };
 
     return await sendTemplateEmail(
@@ -349,9 +380,9 @@ const sendApplicationNotificationEmail = async (email, applicationData) => {
         NEXT_STEPS_CONTENT: nextStepsContent,
         REVIEW_DATE: reviewDate,
         STUDENT_ID: applicationData.studentId || 'N/A',
-        supportEmail: process.env.SUPPORT_EMAIL || 'support@example.com',
+        supportEmail: schoolContext.getStore()?.contactEmail || process.env.SUPPORT_EMAIL || process.env.EMAIL_USER,
         SUPPORT_EMAIL: process.env.SUPPORT_EMAIL || 'support@example.com',
-        supportPhone: process.env.SUPPORT_PHONE || '+1-800-000-0000',
+        supportPhone: schoolContext.getStore()?.contactPhone || process.env.SUPPORT_PHONE || '',
         SUPPORT_PHONE: process.env.SUPPORT_PHONE || '+1-800-000-0000'
     };
 
@@ -385,9 +416,9 @@ const sendAdminApplicationNotificationEmail = async (adminEmail, applicationData
         SUBMISSION_DATE: new Date(applicationData.submissionDate).toLocaleDateString() || new Date().toLocaleDateString(),
         SUBMISSION_TIME: new Date(applicationData.submissionDate).toLocaleTimeString() || new Date().toLocaleTimeString(),
         ADMIN_PORTAL_LINK: frontendUrl('applications', applicationData),
-        supportEmail: process.env.SUPPORT_EMAIL || 'support@example.com',
+        supportEmail: schoolContext.getStore()?.contactEmail || process.env.SUPPORT_EMAIL || process.env.EMAIL_USER,
         SUPPORT_EMAIL: process.env.SUPPORT_EMAIL || 'support@example.com',
-        supportPhone: process.env.SUPPORT_PHONE || '+1-800-000-0000',
+        supportPhone: schoolContext.getStore()?.contactPhone || process.env.SUPPORT_PHONE || '',
         SUPPORT_PHONE: process.env.SUPPORT_PHONE || '+1-800-000-0000'
     };
 
@@ -410,8 +441,8 @@ const sendVisitConfirmationEmail = async (visitorData, visitData) => {
         visitTime: visitData.visitTime || '',
         purpose: visitData.purpose || '',
         confirmationNumber: visitData.confirmationNumber || '',
-        supportEmail: process.env.SUPPORT_EMAIL || 'support@example.com',
-        supportPhone: process.env.SUPPORT_PHONE || '+1-800-000-0000'
+        supportEmail: schoolContext.getStore()?.contactEmail || process.env.SUPPORT_EMAIL || process.env.EMAIL_USER,
+        supportPhone: schoolContext.getStore()?.contactPhone || process.env.SUPPORT_PHONE || ''
     };
 
     return await sendTemplateEmail(
@@ -474,8 +505,8 @@ const sendVisitStatusUpdateEmail = async (visitData) => {
         NEXT_STEPS: nextSteps,
         STATUS_MESSAGE: statusMessage,
         ADMIN_NOTES: adminNotes,
-        supportEmail: process.env.SUPPORT_EMAIL || 'support@example.com',
-        supportPhone: process.env.SUPPORT_PHONE || '+1-800-000-0000'
+        supportEmail: schoolContext.getStore()?.contactEmail || process.env.SUPPORT_EMAIL || process.env.EMAIL_USER,
+        supportPhone: schoolContext.getStore()?.contactPhone || process.env.SUPPORT_PHONE || ''
     };
 
     return await sendTemplateEmail(
@@ -497,8 +528,8 @@ const sendVisitDeletionEmail = async (visitData) => {
         visitTime: visitData.visitTime || '',
         purpose: visitData.purpose || '',
         confirmationNumber: visitData.confirmationNumber || '',
-        supportEmail: process.env.SUPPORT_EMAIL || 'support@example.com',
-        supportPhone: process.env.SUPPORT_PHONE || '+1-800-000-0000'
+        supportEmail: schoolContext.getStore()?.contactEmail || process.env.SUPPORT_EMAIL || process.env.EMAIL_USER,
+        supportPhone: schoolContext.getStore()?.contactPhone || process.env.SUPPORT_PHONE || ''
     };
 
     return await sendTemplateEmail(
@@ -519,8 +550,8 @@ const sendProfileUpdateEmail = async (studentData) => {
         email: studentData.email || '',
         updateTime: new Date().toLocaleString(),
         profileUrl: frontendUrl('profile', studentData),
-        supportEmail: process.env.SUPPORT_EMAIL || 'support@example.com',
-        supportPhone: process.env.SUPPORT_PHONE || '+1-800-000-0000'
+        supportEmail: schoolContext.getStore()?.contactEmail || process.env.SUPPORT_EMAIL || process.env.EMAIL_USER,
+        supportPhone: schoolContext.getStore()?.contactPhone || process.env.SUPPORT_PHONE || ''
     };
 
     return await sendTemplateEmail(
@@ -546,8 +577,8 @@ const sendCourseUnregistrationEmail = async (studentData, courseData) => {
         instructorName: courseData.instructor?.Firstname || courseData.instructor?.firstName || courseData.instructor?.name || 'Instructor',
         updateDate: new Date().toLocaleDateString(),
         updateTime: new Date().toLocaleTimeString(),
-        supportEmail: process.env.SUPPORT_EMAIL || 'support@example.com',
-        supportPhone: process.env.SUPPORT_PHONE || '+1-800-000-0000'
+        supportEmail: schoolContext.getStore()?.contactEmail || process.env.SUPPORT_EMAIL || process.env.EMAIL_USER,
+        supportPhone: schoolContext.getStore()?.contactPhone || process.env.SUPPORT_PHONE || ''
     };
 
     return await sendTemplateEmail(
@@ -591,8 +622,8 @@ const sendAccountDeletionEmail = async (userData, options = {}) => {
         deletionMethod: options.method || 'Self Deletion',
         REQUESTED_BY: options.adminEmail || options.requestedBy || 'Self',
         adminEmail: options.adminEmail || '',
-        supportEmail: process.env.SUPPORT_EMAIL || 'support@example.com',
-        supportPhone: process.env.SUPPORT_PHONE || '+1-800-000-0000',
+        supportEmail: schoolContext.getStore()?.contactEmail || process.env.SUPPORT_EMAIL || process.env.EMAIL_USER,
+        supportPhone: schoolContext.getStore()?.contactPhone || process.env.SUPPORT_PHONE || '',
         SUPPORT_URL: frontendUrl('support', userData),
         SUPPORT_EMAIL: process.env.SUPPORT_EMAIL || 'support@example.com'
     };
@@ -620,8 +651,8 @@ const sendStaffWelcomeEmail = async (staffData) => {
         registrationDate: staffData.registrationDate || new Date().toLocaleDateString(),
         loginUrl: staffData.loginUrl || frontendUrl('login', staffData),
         tempPassword: staffData.tempPassword || 'Check your email for password',
-        supportEmail: process.env.SUPPORT_EMAIL || 'support@example.com',
-        supportPhone: process.env.SUPPORT_PHONE || '+1-800-000-0000'
+        supportEmail: schoolContext.getStore()?.contactEmail || process.env.SUPPORT_EMAIL || process.env.EMAIL_USER,
+        supportPhone: schoolContext.getStore()?.contactPhone || process.env.SUPPORT_PHONE || ''
     };
 
     return await sendTemplateEmail(
@@ -637,17 +668,18 @@ const sendStaffWelcomeEmail = async (staffData) => {
  */
 const sendCourseCreationEmail = async (courseData) => {
     const variables = {
+        MESSAGE: `New course created: ${courseData.name} (${courseData.courseId || 'no code'})`,
         courseName: courseData.name || '',
         courseId: courseData.courseId || '',
         instructor: courseData.instructor || '',
         creationDate: new Date().toLocaleDateString(),
         courseUrl: frontendUrl('academics', courseData),
-        supportEmail: process.env.SUPPORT_EMAIL || 'support@example.com',
-        supportPhone: process.env.SUPPORT_PHONE || '+1-800-000-0000'
+        supportEmail: schoolContext.getStore()?.contactEmail || process.env.SUPPORT_EMAIL || process.env.EMAIL_USER,
+        supportPhone: schoolContext.getStore()?.contactPhone || process.env.SUPPORT_PHONE || ''
     };
 
     return await sendTemplateEmail(
-        process.env.ADMIN_EMAIL || 'admin@example.com',
+        schoolContext.getStore()?.contactEmail || process.env.ADMIN_EMAIL || process.env.EMAIL_USER,
         `New Course Created: ${courseData.name}`,
         'admin-notification-email',
         variables
@@ -658,7 +690,7 @@ const sendCourseCreationEmail = async (courseData) => {
  * Send course update email
  */
 const sendCourseUpdateEmail = async (courseData) => {
-    const instructorEmail = courseData.instructor?.email || courseData.instructorEmail || process.env.ADMIN_EMAIL || 'admin@example.com';
+    const instructorEmail = courseData.instructor?.email || courseData.instructorEmail || schoolContext.getStore()?.contactEmail || process.env.ADMIN_EMAIL || process.env.EMAIL_USER;
     const variables = {
         instructorName: courseData.instructor?.name || courseData.instructorName || '',
         courseName: courseData.name || '',
@@ -666,8 +698,8 @@ const sendCourseUpdateEmail = async (courseData) => {
         updateDate: new Date().toLocaleDateString(),
         updateTime: new Date().toLocaleTimeString(),
         courseUrl: frontendUrl('academics', courseData),
-        supportEmail: process.env.SUPPORT_EMAIL || 'support@example.com',
-        supportPhone: process.env.SUPPORT_PHONE || '+1-800-000-0000'
+        supportEmail: schoolContext.getStore()?.contactEmail || process.env.SUPPORT_EMAIL || process.env.EMAIL_USER,
+        supportPhone: schoolContext.getStore()?.contactPhone || process.env.SUPPORT_PHONE || ''
     };
 
     return await sendTemplateEmail(
@@ -682,7 +714,7 @@ const sendCourseUpdateEmail = async (courseData) => {
  * Send course deletion email
  */
 const sendCourseDeletionEmail = async (courseData) => {
-    const instructorEmail = courseData.instructor?.email || courseData.instructorEmail || process.env.ADMIN_EMAIL || 'admin@example.com';
+    const instructorEmail = courseData.instructor?.email || courseData.instructorEmail || schoolContext.getStore()?.contactEmail || process.env.ADMIN_EMAIL || process.env.EMAIL_USER;
     const variables = {
         instructorName: courseData.instructor?.name || courseData.instructorName || '',
         courseName: courseData.name || '',
@@ -690,8 +722,8 @@ const sendCourseDeletionEmail = async (courseData) => {
         deletionDate: new Date().toLocaleDateString(),
         deletionTime: new Date().toLocaleTimeString(),
         coursesUrl: frontendUrl('academics', courseData),
-        supportEmail: process.env.SUPPORT_EMAIL || 'support@example.com',
-        supportPhone: process.env.SUPPORT_PHONE || '+1-800-000-0000'
+        supportEmail: schoolContext.getStore()?.contactEmail || process.env.SUPPORT_EMAIL || process.env.EMAIL_USER,
+        supportPhone: schoolContext.getStore()?.contactPhone || process.env.SUPPORT_PHONE || ''
     };
 
     return await sendTemplateEmail(
@@ -710,8 +742,8 @@ const sendSettingsUpdateEmail = async (settings, adminEmail) => {
         adminEmail: adminEmail || '',
         updateTime: new Date().toLocaleString(),
         settingsUrl: frontendUrl('settings', settings),
-        supportEmail: process.env.SUPPORT_EMAIL || 'support@example.com',
-        supportPhone: process.env.SUPPORT_PHONE || '+1-800-000-0000'
+        supportEmail: schoolContext.getStore()?.contactEmail || process.env.SUPPORT_EMAIL || process.env.EMAIL_USER,
+        supportPhone: schoolContext.getStore()?.contactPhone || process.env.SUPPORT_PHONE || ''
     };
 
     return await sendTemplateEmail(
@@ -732,8 +764,8 @@ const sendContactConfirmationEmail = async (contactData) => {
         subject: contactData.subject || '',
         message: contactData.message || '',
         submissionDate: new Date().toLocaleDateString(),
-        supportEmail: process.env.SUPPORT_EMAIL || 'support@example.com',
-        supportPhone: process.env.SUPPORT_PHONE || '+1-800-000-0000'
+        supportEmail: schoolContext.getStore()?.contactEmail || process.env.SUPPORT_EMAIL || process.env.EMAIL_USER,
+        supportPhone: schoolContext.getStore()?.contactPhone || process.env.SUPPORT_PHONE || ''
     };
 
     return await sendTemplateEmail(
@@ -757,8 +789,8 @@ const sendAdminContactNotificationEmail = async (adminEmail, contactData) => {
         submissionTime: new Date().toLocaleTimeString(),
         messageId: contactData._id || 'N/A',
         adminDashboardUrl: frontendUrl('requests', contactData),
-        supportEmail: process.env.SUPPORT_EMAIL || 'support@example.com',
-        supportPhone: process.env.SUPPORT_PHONE || '+1-800-000-0000'
+        supportEmail: schoolContext.getStore()?.contactEmail || process.env.SUPPORT_EMAIL || process.env.EMAIL_USER,
+        supportPhone: schoolContext.getStore()?.contactPhone || process.env.SUPPORT_PHONE || ''
     };
 
     return await sendTemplateEmail(

@@ -9,3 +9,5 @@
 @media(max-width:800px){.rc-wrap{grid-template-columns:1fr}}
 @media print{.sidebar,.topbar,.rc-side{display:none!important}.app-shell{display:block}.rc{border:0}}
 .link-button{background:none;border:0;padding:0;color:#1557d6;font-weight:700;text-decoration:underline;cursor:pointer}
+.stat-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:12px}
+.brand-mark{background:url(./logo.svg) center/contain no-repeat!important;color:transparent!important}
