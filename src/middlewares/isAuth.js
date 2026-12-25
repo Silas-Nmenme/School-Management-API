@@ -33,6 +33,18 @@ const isAuthenticated = async (req, res, next) => {
             req.tenantId = tenant._id;
         }
 
+        const authenticatedPath = `${req.baseUrl || ''}${req.path || ''}`.replace(/\/+$/, '');
+        if (
+            decoded.role === 'student' &&
+            decoded.mustChangePassword === true &&
+            authenticatedPath !== '/api/students/change-password'
+        ) {
+            return res.status(403).json({
+                message: 'Change your temporary password before using the student portal',
+                code: 'PASSWORD_CHANGE_REQUIRED'
+            });
+        }
+
         req.student = decoded;
         req.auth = decoded;
         next();

@@ -71,6 +71,38 @@ test('isAuthenticated rejects a token from another tenant', () => {
   assert.equal(res.statusCode, 403);
 });
 
+test('isAuthenticated blocks first-login student tokens from all routes except password change', () => {
+  process.env.JWT_SECRET = 'test-secret';
+  const token = jwt.sign({
+    id: 'student-1',
+    role: 'student',
+    mustChangePassword: true
+  }, process.env.JWT_SECRET);
+  const makeResponse = () => ({
+    statusCode: 200,
+    status(code) { this.statusCode = code; return this; },
+    json(payload) { this.payload = payload; return this; }
+  });
+
+  const blockedResponse = makeResponse();
+  isAuthenticated({
+    baseUrl: '/api/students',
+    path: '/profile',
+    headers: { authorization: `Bearer ${token}` }
+  }, blockedResponse, () => assert.fail('dashboard request should be blocked'));
+  assert.equal(blockedResponse.statusCode, 403);
+  assert.equal(blockedResponse.payload.code, 'PASSWORD_CHANGE_REQUIRED');
+
+  const allowedResponse = makeResponse();
+  let called = false;
+  isAuthenticated({
+    baseUrl: '/api/students',
+    path: '/change-password',
+    headers: { authorization: `Bearer ${token}` }
+  }, allowedResponse, () => { called = true; });
+  assert.equal(called, true);
+});
+
 test('tenantFilter adds the resolved tenant to query filters', () => {
   const req = { tenantId: 'tenant-123' };
   assert.deepEqual(

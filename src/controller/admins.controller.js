@@ -14,6 +14,11 @@ const uuid = require("uuid").v4;
 const token = uuid(); // Generate a unique token for the student
 const { getEmailService } = require("../emails/service.js");
 const { tenantFilter } = require("../middlewares/tenant");
+const {
+    AdmissionAccountError,
+    acceptApplicationAndProvisionStudent,
+    resendApplicationCredentials
+} = require("../services/admission-student-account");
 
 const generateStudentId = () => {
     return 'STU' + Date.now() + Math.floor(Math.random() * 1000);
@@ -710,14 +715,24 @@ const updateApplicationStatus = async (req, res) => {
             return res.status(400).json({ message: "Remarks must be a string" });
         }
 
-        const application = await Application.findOneAndUpdate(
-            tenantFilter(req, { _id: applicationId }),
-            { status, remarks: remarks || '', reviewedAt: new Date() },
-            { new: true }
-        );
+        const application = await Application.findOne(tenantFilter(req, { _id: applicationId }));
 
         if (!application) {
             return res.status(404).json({ message: "Application not found" });
+        }
+
+        let accountResult = null;
+        if (status === 'Accepted') {
+            accountResult = await acceptApplicationAndProvisionStudent(req, application, {
+                age: req.body.age,
+                admissionLevel: req.body.admissionLevel,
+                remarks
+            });
+        } else {
+            application.status = status;
+            application.remarks = remarks || '';
+            application.reviewedAt = new Date();
+            await application.save();
         }
 
         // Prepare email data with all necessary information
@@ -759,7 +774,11 @@ const updateApplicationStatus = async (req, res) => {
 
         // Return success response with updated application details
         res.status(200).json({
-            message: "Application status updated successfully",
+            message: accountResult && !accountResult.credentialsSent && !accountResult.alreadyProvisioned
+                ? "Admission accepted and student account created, but credential email could not be delivered"
+                : "Application status updated successfully",
+            credentialsSent: accountResult?.credentialsSent,
+            studentAccountCreated: accountResult ? !accountResult.alreadyProvisioned : undefined,
             application: {
                 _id: application._id,
                 studentId: application.studentId,
@@ -770,6 +789,9 @@ const updateApplicationStatus = async (req, res) => {
                 remarks: application.remarks,
                 submissionDate: application.submissionDate,
                 reviewedAt: application.reviewedAt,
+                age: application.age,
+                admissionLevel: application.admissionLevel,
+                credentialsSentAt: application.credentialsSentAt,
                 faculty: application.facultyName,
                 department: application.departmentName,
                 course: application.course
@@ -780,7 +802,34 @@ const updateApplicationStatus = async (req, res) => {
 
     } catch (error) {
         console.error("Error updating application status:", error);
+        if (error instanceof AdmissionAccountError || error.statusCode) {
+            return res.status(error.statusCode || 400).json({ message: error.message });
+        }
         res.status(500).json({ message: "Internal server error" });
+    }
+};
+
+const resendAcceptedApplicationCredentials = async (req, res) => {
+    try {
+        const application = await Application.findOne(tenantFilter(req, { _id: req.params.applicationId }));
+        if (!application) {
+            return res.status(404).json({ message: "Application not found" });
+        }
+
+        const result = await resendApplicationCredentials(req, application);
+        if (!result.credentialsSent) {
+            return res.status(502).json({
+                message: "The student account remains active, but the credential email could not be delivered. You can retry."
+            });
+        }
+
+        return res.status(200).json({ message: "Temporary login credentials sent to the applicant's email" });
+    } catch (error) {
+        console.error("Error resending admission credentials:", error);
+        if (error instanceof AdmissionAccountError || error.statusCode) {
+            return res.status(error.statusCode || 400).json({ message: error.message });
+        }
+        return res.status(500).json({ message: "Internal server error" });
     }
 };
 
@@ -876,6 +925,7 @@ module.exports = {
     getRecentApplications,
     getApplicationById,
     updateApplicationStatus,
+    resendAcceptedApplicationCredentials,
     getApplicationsByStatus,
     adminLogin
 };

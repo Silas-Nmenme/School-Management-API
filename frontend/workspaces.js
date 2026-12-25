@@ -301,8 +301,8 @@
 
   async function renderPublicStudentRegistration() {
     if (!hasTenant()) return;
-    const content = `<div class="auth-card"><div class="eyebrow">Student account</div><h1>Create your account</h1><p>Use the student ID issued by your school. Registration is available only after your school portal is active.</p><form id="student-register-form"><div class="form-grid">${field('Student ID', 'studentId', { required: true })}${field('First name', 'Firstname', { required: true })}${field('Last name', 'Lastname', { required: true })}${field('Email', 'email', { type: 'email', required: true })}${field('Phone', 'phone', { required: true })}${field('Age', 'age', { type: 'number', min: 1, required: true })}    ${field('Password', 'password', { type: 'password', minlength: 8, required: true })}${field('Confirm password', 'confirmpassword', { type: 'password', minlength: 8, required: true })}</div><div class="form-actions"><button class="btn btn-primary" type="submit">Register account</button></div></form></div>`;
-    document.getElementById('app').innerHTML = `<main class="auth-layout"><section class="auth-aside"><a class="brand" href="#/home"><span class="brand-mark light">E</span><span>Edvora</span></a><div><h1>Join your school workspace.</h1><p>Student registration requires an institution-issued student ID.</p></div></section><section class="auth-panel">${content}</section></main>`;
+    const content = `<div class="auth-card"><div class="eyebrow">Student admissions</div><h1>Apply to your school</h1><p>Student portal accounts are issued by the school after an admission decision. Submit an application first; if accepted, your login details will be sent to your email.</p><div class="form-actions"><button class="btn btn-primary" data-route="applications">Start admission application</button><button class="btn btn-secondary" data-route="login">Sign in</button></div></div>`;
+    document.getElementById('app').innerHTML = `<main class="auth-layout"><section class="auth-aside"><a class="brand" href="#/home"><span class="brand-mark light">E</span><span>Edvora</span></a><div><h1>Join your school workspace.</h1><p>Accounts are created only after the school accepts an application.</p></div></section><section class="auth-panel">${content}</section></main>`;
   }
 
   async function renderContact() {
@@ -1190,7 +1190,7 @@
       const form = event.target;
       const id = form.id;
       const known = [
-        'student-register-form','contact-form','visit-form','support-form','student-profile-form','staff-password-form','generic-file-form',
+        'contact-form','visit-form','support-form','student-profile-form','staff-password-form','generic-file-form',
         'application-email-lookup',
         'school-settings-form','faculty-create-form','department-create-form','course-create-form',
         'academic-session-form','semester-form','programme-form','academic-offering-form',
@@ -1208,13 +1208,6 @@
           const result = await SchoolApi.request(`/applications/email/${encodeURIComponent(data.email)}`);
           const application = result.application;
           document.getElementById('application-lookup-result').innerHTML = `<div class="panel-body"><strong>${h(`${application.firstName || ''} ${application.lastName || ''}`.trim())}</strong> · ${h(application.email)} · ${status(application.status)}<p>Application ID: ${h(application._id)}</p></div>`;
-        } else if (id === 'student-register-form') {
-          if (data.password !== data.confirmpassword) throw new Error('Passwords do not match');
-          data.age = Number(data.age);
-          await SchoolApi.request('/students/register', { method: 'POST', auth: false, body: JSON.stringify(data) });
-          SchoolApp.toast('Student account created. You can now sign in.');
-          form.reset();
-          SchoolApp.navigate('login');
         } else if (id === 'contact-form') {
           await SchoolApi.request('/contact', { method: 'POST', auth: false, body: JSON.stringify(data) });
           SchoolApp.toast('Message sent to the school');

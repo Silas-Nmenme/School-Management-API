@@ -164,6 +164,7 @@ const loginStudent = async (req, res) => {
             id: student._id,
             role: 'student',
             tenantId: student.tenant ? String(student.tenant) : undefined,
+            mustChangePassword: student.mustChangePassword === true
         }
 
         // Generate a new token
@@ -223,10 +224,63 @@ const loginStudent = async (req, res) => {
             phone: student.phone
         };
 
-        return res.status(200).json({ message: "Login successful", token, student: studentPayload });
+        return res.status(200).json({
+            message: "Login successful",
+            token,
+            mustChangePassword: student.mustChangePassword === true,
+            student: studentPayload
+        });
     } catch (error) {
         console.error("Error logging in student:", error);
         res.status(500).json({ message: "Internal server error" });
+    }
+};
+
+const changeStudentPassword = async (req, res) => {
+    try {
+        const { currentPassword, newPassword, confirmPassword } = req.body || {};
+        if (!currentPassword || !newPassword || !confirmPassword) {
+            return res.status(400).json({ message: "Current password, new password, and confirmation are required" });
+        }
+        if (newPassword.length < 8) {
+            return res.status(400).json({ message: "New password must be at least 8 characters long" });
+        }
+        if (newPassword !== confirmPassword) {
+            return res.status(400).json({ message: "New passwords do not match" });
+        }
+
+        const student = await Student.findOne(tenantFilter(req, { _id: req.auth.id }));
+        if (!student || student.isActive === false) {
+            return res.status(404).json({ message: "Student account not found or inactive" });
+        }
+        if (!await bcrypt.compare(currentPassword, student.password)) {
+            return res.status(401).json({ message: "Current password is incorrect" });
+        }
+        if (await bcrypt.compare(newPassword, student.password)) {
+            return res.status(400).json({ message: "Choose a password different from your temporary password" });
+        }
+
+        student.password = await bcrypt.hash(newPassword, saltRounds);
+        student.mustChangePassword = false;
+        await student.save();
+
+        const token = jwt.sign({
+            email: student.email,
+            id: student._id,
+            role: 'student',
+            tenantId: student.tenant ? String(student.tenant) : undefined
+        }, process.env.JWT_SECRET, {
+            expiresIn: process.env.JWT_EXPIRATION
+        });
+
+        return res.status(200).json({
+            message: "Password changed successfully",
+            token,
+            mustChangePassword: false
+        });
+    } catch (error) {
+        console.error("Error changing student password:", error);
+        return res.status(500).json({ message: "Internal server error" });
     }
 };
 
@@ -446,7 +500,7 @@ const getStudentCount = async (req, res) => {
 const getProfile = async (req, res) => {
     try {
         const studentId = req.student.id; // Assuming JWT middleware sets req.student
-        const student = await Student.findOne(tenantFilter(req, { _id: studentId })).select('Firstname Lastname email age phone studentId');
+        const student = await Student.findOne(tenantFilter(req, { _id: studentId })).select('Firstname Lastname email age phone studentId currentLevel');
         if (!student) {
             return res.status(404).json({ message: "Student not found" });
         }
@@ -957,6 +1011,7 @@ const submitSupportRequest = async (req, res) => {
 module.exports = {
     registerStudent,
     loginStudent,
+    changeStudentPassword,
     forgetPassword,
     verifyOtp,
     resetPassword,

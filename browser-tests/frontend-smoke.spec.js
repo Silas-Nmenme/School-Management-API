@@ -27,6 +27,78 @@ test('login page exposes role selection', async ({ page }) => {
   await expect(page.getByRole('button', { name: /Staff/i })).toBeVisible();
 });
 
+test('accepted student first sign-in requires a password change before the dashboard', async ({ page }) => {
+  await page.addInitScript(() => {
+    window.SCHOOL_API_BASE_URL = 'https://onboarding-test.example/api';
+    localStorage.setItem('tenantSlug', 'greenfield');
+  });
+  const temporaryToken = `header.${Buffer.from(JSON.stringify({
+    id: 'student-1',
+    role: 'student',
+    mustChangePassword: true,
+    exp: 4102444800
+  })).toString('base64url')}.signature`;
+  const activeToken = `header.${Buffer.from(JSON.stringify({
+    id: 'student-1',
+    role: 'student',
+    exp: 4102444800
+  })).toString('base64url')}.signature`;
+
+  await page.route('https://onboarding-test.example/api/**', async route => {
+    const path = new URL(route.request().url()).pathname.replace('/api', '');
+    if (path === '/students/login') {
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({ token: temporaryToken, mustChangePassword: true })
+      });
+      return;
+    }
+    if (path === '/students/change-password') {
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({ token: activeToken, mustChangePassword: false })
+      });
+      return;
+    }
+    const data = path === '/tenants/greenfield'
+      ? { tenant: { name: 'Greenfield College', settings: {} } }
+      : path === '/students/profile'
+        ? { profile: { Firstname: 'Test', Lastname: 'Student' } }
+        : {};
+    await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(data) });
+  });
+
+  await page.goto('/?school=greenfield#/login');
+  await page.locator('#login-form input[name="email"]').fill('student@greenfield.edu');
+  await page.locator('#login-form input[name="password"]').fill('Temporary1');
+  await page.getByRole('button', { name: 'Sign in' }).click();
+  await expect(page).toHaveURL(/#\/change-password$/);
+  await page.locator('#student-password-change-form input[name="currentPassword"]').fill('Temporary1');
+  await page.locator('#student-password-change-form input[name="newPassword"]').fill('NewSecurePassword1');
+  await page.locator('#student-password-change-form input[name="confirmPassword"]').fill('NewSecurePassword1');
+  await page.getByRole('button', { name: 'Set password and continue' }).click();
+  await expect(page).toHaveURL(/#\/student$/);
+  await expect(page.getByRole('heading', { name: /Student workspace/i })).toBeVisible();
+  expect(await page.evaluate(() => localStorage.getItem('token'))).toBe(activeToken);
+});
+
+test('student self-registration directs applicants to school admissions', async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('tenantSlug', 'greenfield'));
+  await page.route('https://school-management-api-zeta-two.vercel.app/api/**', async route => {
+    const path = new URL(route.request().url()).pathname.replace('/api', '');
+    const data = path === '/tenants/greenfield'
+      ? { tenant: { name: 'Greenfield College', settings: {} } }
+      : {};
+    await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(data) });
+  });
+  await page.goto('/?school=greenfield#/register');
+  await expect(page.getByRole('heading', { name: 'Apply to your school' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Start admission application' })).toBeVisible();
+  await expect(page.locator('#student-register-form')).toHaveCount(0);
+});
+
 test('signed-in users return to their role dashboard and keep sessions through refresh and back', async ({ page }) => {
   await page.route('https://school-management-api-zeta-two.vercel.app/api/**', async route => {
     const path = new URL(route.request().url()).pathname.replace('/api', '');

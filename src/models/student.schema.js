@@ -37,10 +37,19 @@ const studentSchema = new mongoose.Schema({
     required: true,
     minlength: 6
   },
+  mustChangePassword: {
+    type: Boolean,
+    default: false
+  },
   studentId: {
     type: String,
     required: true,
     trim: true
+  },
+  currentLevel: {
+    type: String,
+    enum: ['100L', '200L', '300L', '400L', '500L', '600L'],
+    default: null
   },
   isAdmin: {
     type: Boolean,

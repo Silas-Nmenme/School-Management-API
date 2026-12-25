@@ -7,7 +7,7 @@ const {
     addCourse, editCourse, deleteCourse, getAllCourses, getCourseById,
     generateStudentReport, generateCourseAnalytics,
     getDashboardOverview,
-    getAllApplications, getRecentApplications, getApplicationById, updateApplicationStatus, getApplicationsByStatus,
+    getAllApplications, getRecentApplications, getApplicationById, updateApplicationStatus, resendAcceptedApplicationCredentials, getApplicationsByStatus,
     adminLogin, getSettings, updateSettings
 } = require('../controller/admins.controller.js');
 const {isAuthenticated, requireRole} = require('../middlewares/isAuth.js');
@@ -48,6 +48,7 @@ router.get('/applications', ...anyAdmin, getAllApplications);
 router.get('/applications/recent', ...anyAdmin, getRecentApplications);
 router.get('/applications/:applicationId', ...anyAdmin, getApplicationById);
 router.put('/applications/:applicationId/status', ...anyAdmin, updateApplicationStatus);
+router.post('/applications/:applicationId/credentials/resend', ...adminOnly, resendAcceptedApplicationCredentials);
 router.get('/applications/filter/:status', ...anyAdmin, getApplicationsByStatus);
 router.get('/settings', ...anyAdmin, getSettings);
 router.put('/settings', ...adminOnly, updateSettings);

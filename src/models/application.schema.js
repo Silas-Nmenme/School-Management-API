@@ -38,6 +38,18 @@ const applicationSchema = new mongoose.Schema({
     trim: true
   },
 
+  age: {
+    type: Number,
+    min: 1,
+    max: 120
+  },
+
+  admissionLevel: {
+    type: String,
+    enum: ['100L', '200L', '300L', '400L', '500L', '600L'],
+    default: null
+  },
+
   address: {
     type: String,
     trim: true
@@ -124,6 +136,17 @@ const applicationSchema = new mongoose.Schema({
   remarks: {
     type: String,
     trim: true,
+    default: null
+  },
+
+  studentAccount: {
+    type: mongoose.Schema.Types.ObjectId,
+    ref: 'Student',
+    default: null
+  },
+
+  credentialsSentAt: {
+    type: Date,
     default: null
   },
 

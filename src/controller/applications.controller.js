@@ -23,6 +23,7 @@ const submitApplication = async (req, res) => {
             lastName,
             email,
             phone,
+            age,
             address,
             highSchool,
             gpa,
@@ -34,10 +35,14 @@ const submitApplication = async (req, res) => {
         } = req.body;
 
         // ===== REQUIRED FIELD VALIDATION =====
-        if (!firstName || !lastName || !email || !phone || !highSchool || !course || !departmentId) {
+        if (!firstName || !lastName || !email || !phone || !age || !highSchool || !course || !departmentId) {
             return res.status(400).json({
-                message: "Missing required fields: firstName, lastName, email, phone, highSchool, course, departmentId"
+                message: "Missing required fields: firstName, lastName, email, phone, age, highSchool, course, departmentId"
             });
+        }
+        const parsedAge = Number(age);
+        if (!Number.isInteger(parsedAge) || parsedAge < 1 || parsedAge > 120) {
+            return res.status(400).json({ message: "Age must be a whole number between 1 and 120" });
         }
 
         // ===== DUPLICATE CHECK =====
@@ -105,6 +110,7 @@ const submitApplication = async (req, res) => {
             lastName,
             email,
             phone,
+            age: parsedAge,
             address: address || '',
             highSchool,
             gpa: gpa ?? null,
