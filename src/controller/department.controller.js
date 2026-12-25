@@ -1,14 +1,15 @@
 const Department = require("../models/department.schema.js");
 const Faculty = require("../models/faculty.schema.js");
 const { tenantFilter } = require("../middlewares/tenant");
+const nextSequentialId = require("../utils/next-sequential-id");
 
 /**
  * Generate a unique department ID
  * Format: DEPT{numeric sequence}
  */
 const generateDepartmentId = async (req) => {
-  const count = await Department.countDocuments(tenantFilter(req));
-  return 'DEPT' + String(count + 1).padStart(4, '0');
+  const ids = await Department.distinct('departmentId', tenantFilter(req));
+  return nextSequentialId(ids, 'DEPT', 4);
 };
 
 /**

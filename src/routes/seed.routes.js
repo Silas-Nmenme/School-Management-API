@@ -4,21 +4,20 @@ const Department = require('../models/department.schema.js');
 const { facultiesData, departmentsData } = require('../utils/seedData.js');
 const { isAuthenticated, requireRole } = require('../middlewares/isAuth');
 const { tenantFilter } = require('../middlewares/tenant');
+const nextSequentialId = require('../utils/next-sequential-id');
 
 const adminOnly = [isAuthenticated, requireRole('admin', 'superadmin')];
 
 const router = express.Router();
 
-// Helper function to generate faculty ID
 const generateFacultyId = async (req) => {
-  const count = await Faculty.countDocuments(tenantFilter(req));
-  return 'FAC' + String(count + 1).padStart(3, '0');
+  const ids = await Faculty.distinct('facultyId', tenantFilter(req));
+  return nextSequentialId(ids, 'FAC', 3);
 };
 
-// Helper function to generate department ID
 const generateDepartmentId = async (req) => {
-  const count = await Department.countDocuments(tenantFilter(req));
-  return 'DEPT' + String(count + 1).padStart(4, '0');
+  const ids = await Department.distinct('departmentId', tenantFilter(req));
+  return nextSequentialId(ids, 'DEPT', 4);
 };
 
 // POST /api/seed/all - Seed all faculties and departments
