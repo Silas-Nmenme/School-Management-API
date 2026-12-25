@@ -1,13 +1,18 @@
 const crypto = require('crypto');
 const Invoice = require('../models/invoice.schema');
 const Payment = require('../models/payment.schema');
+const Student = require('../models/student.schema');
 const { tenantFilter } = require('../middlewares/tenant');
+const { getInvoiceBalance } = require('../services/invoice-balance');
 
 const createInvoice = async (req, res) => {
   try {
     const { student, description, currency = 'NGN', amountMinor, dueAt } = req.body;
     if (!description || !Number.isFinite(Number(amountMinor)) || Number(amountMinor) <= 0) {
       return res.status(400).json({ success: false, message: 'Description and a positive amount are required' });
+    }
+    if (student && !await Student.exists(tenantFilter(req, { _id: student }))) {
+      return res.status(404).json({ success: false, message: 'Student not found in this school' });
     }
     const invoiceNumber = `${Date.now()}-${crypto.randomBytes(4).toString('hex').toUpperCase()}`;
     const invoice = await Invoice.create({
@@ -33,7 +38,26 @@ const listInvoices = async (req, res) => {
   if (req.query.status) query.status = req.query.status;
   if (req.auth.role === 'student') query.student = req.auth.id;
   const invoices = await Invoice.find(query).sort({ createdAt: -1 });
-  res.status(200).json({ success: true, invoices });
+  if (!invoices.length) return res.status(200).json({ success: true, invoices: [] });
+
+  const paymentMatch = {
+    invoice: { $in: invoices.map(invoice => invoice._id) },
+    status: 'successful'
+  };
+  if (req.tenantId) paymentMatch.tenant = req.tenantId;
+  const payments = await Payment.aggregate([
+    { $match: paymentMatch },
+    { $group: { _id: '$invoice', paidMinor: { $sum: '$amountMinor' } } }
+  ]);
+  const paidByInvoice = new Map(payments.map(payment => [String(payment._id), payment.paidMinor]));
+  const invoicesWithBalances = invoices.map(invoice => {
+    const record = invoice.toObject();
+    return {
+      ...record,
+      ...getInvoiceBalance(record.amountMinor, [paidByInvoice.get(String(record._id)) || 0])
+    };
+  });
+  res.status(200).json({ success: true, invoices: invoicesWithBalances });
 };
 
 const getReceipt = async (req, res) => {
@@ -80,9 +104,39 @@ const initializePayment = async (req, res) => {
     if (!['paystack', 'flutterwave'].includes(provider)) {
       return res.status(400).json({ success: false, message: 'Unsupported payment provider' });
     }
-    const invoice = await Invoice.findOne(tenantFilter(req, { _id: invoiceId, status: { $in: ['issued', 'partially_paid', 'overdue'] } }));
+    const invoiceQuery = tenantFilter(req, {
+      _id: invoiceId,
+      status: { $in: ['issued', 'partially_paid', 'overdue'] }
+    });
+    if (req.auth.role === 'student') invoiceQuery.student = req.auth.id;
+    const invoice = await Invoice.findOne(invoiceQuery);
     if (!invoice) return res.status(404).json({ success: false, message: 'Payable invoice not found' });
-    if (!email) return res.status(400).json({ success: false, message: 'Customer email is required' });
+
+    const successfulPayments = await Payment.find(tenantFilter(req, {
+      invoice: invoice._id,
+      status: 'successful'
+    })).select('amountMinor');
+    const { balanceMinor } = getInvoiceBalance(
+      invoice.amountMinor,
+      successfulPayments.map(payment => payment.amountMinor)
+    );
+    if (balanceMinor < 1) {
+      return res.status(409).json({ success: false, message: 'This invoice has already been paid' });
+    }
+
+    let payerEmail = email;
+    if (req.auth.role === 'student') {
+      const student = await Student.findOne(tenantFilter(req, { _id: req.auth.id })).select('email');
+      if (!student) return res.status(404).json({ success: false, message: 'Student not found' });
+      payerEmail = student.email;
+    }
+    if (!payerEmail) return res.status(400).json({ success: false, message: 'Customer email is required' });
+    if (provider === 'paystack' && !process.env.PAYSTACK_SECRET_KEY) {
+      return res.status(503).json({ success: false, message: 'Paystack is not configured for this school' });
+    }
+    if (provider === 'flutterwave' && !process.env.FLW_SECRET_KEY) {
+      return res.status(503).json({ success: false, message: 'Flutterwave is not configured for this school' });
+    }
 
     const providerReference = `${provider}-${invoice.invoiceNumber}-${crypto.randomBytes(6).toString('hex')}`;
     const payment = await Payment.create({
@@ -92,13 +146,12 @@ const initializePayment = async (req, res) => {
       provider,
       providerReference,
       currency: invoice.currency,
-      amountMinor: invoice.amountMinor,
+      amountMinor: balanceMinor,
       status: 'pending'
     });
 
     let checkoutUrl;
     if (provider === 'paystack') {
-      if (!process.env.PAYSTACK_SECRET_KEY) throw new Error('Paystack is not configured');
       const response = await fetch('https://api.paystack.co/transaction/initialize', {
         method: 'POST',
         headers: {
@@ -106,8 +159,8 @@ const initializePayment = async (req, res) => {
           'Content-Type': 'application/json'
         },
         body: JSON.stringify({
-          email,
-          amount: invoice.amountMinor,
+          email: payerEmail,
+          amount: balanceMinor,
           reference: providerReference,
           currency: invoice.currency,
           callback_url: callbackUrl,
@@ -120,7 +173,6 @@ const initializePayment = async (req, res) => {
       payment.providerResponse = data;
       await payment.save();
     } else {
-      if (!process.env.FLW_SECRET_KEY) throw new Error('Flutterwave is not configured');
       const response = await fetch('https://api.flutterwave.com/v3/payments', {
         method: 'POST',
         headers: {
@@ -129,10 +181,10 @@ const initializePayment = async (req, res) => {
         },
         body: JSON.stringify({
           tx_ref: providerReference,
-          amount: invoice.amountMinor / 100,
+          amount: balanceMinor / 100,
           currency: invoice.currency,
           redirect_url: callbackUrl,
-          customer: { email },
+          customer: { email: payerEmail },
           meta: { tenantId: String(req.tenantId), invoiceId: String(invoice._id) }
         })
       });
@@ -150,6 +202,25 @@ const initializePayment = async (req, res) => {
   }
 };
 
+const settleSuccessfulPayment = async (payment, providerResponse) => {
+  payment.status = 'successful';
+  payment.paidAt = new Date();
+  payment.providerResponse = providerResponse;
+  await payment.save();
+
+  const invoice = await Invoice.findOne({ _id: payment.invoice, tenant: payment.tenant });
+  if (!invoice || invoice.status === 'cancelled') return;
+
+  const totals = await Payment.aggregate([
+    { $match: { tenant: payment.tenant, invoice: invoice._id, status: 'successful' } },
+    { $group: { _id: null, paidMinor: { $sum: '$amountMinor' } } }
+  ]);
+  const paidMinor = totals[0]?.paidMinor || 0;
+  invoice.status = paidMinor >= invoice.amountMinor ? 'paid' : 'partially_paid';
+  invoice.paidAt = invoice.status === 'paid' ? new Date() : null;
+  await invoice.save();
+};
+
 const paystackWebhook = async (req, res) => {
   try {
     const signature = req.get('x-paystack-signature');
@@ -164,37 +235,41 @@ const paystackWebhook = async (req, res) => {
       const reference = event.data?.reference;
       const payment = await Payment.findOne({ provider: 'paystack', providerReference: reference });
       if (payment) {
-        payment.status = 'successful';
-        payment.paidAt = new Date();
-        payment.providerResponse = event;
-        await payment.save();
-        await Invoice.findByIdAndUpdate(payment.invoice, { status: 'paid', paidAt: new Date() });
+        if (Number(event.data.amount) !== payment.amountMinor || event.data.currency !== payment.currency) {
+          return res.status(400).json({ success: false, message: 'Payment amount or currency does not match' });
+        }
+        if (payment.status !== 'successful') await settleSuccessfulPayment(payment, event);
       }
     }
     res.status(200).json({ success: true });
   } catch (error) {
+    console.error('Paystack webhook processing error:', error);
     res.status(500).json({ success: false, message: 'Webhook processing failed' });
   }
 };
 
 const flutterwaveWebhook = async (req, res) => {
-  const signature = req.get('verif-hash');
-  if (!process.env.FLW_WEBHOOK_HASH || signature !== process.env.FLW_WEBHOOK_HASH) {
-    return res.status(401).json({ success: false, message: 'Invalid webhook' });
-  }
-  const event = req.body;
-  if (event.event === 'charge.completed' && event.data?.status === 'successful') {
-    const reference = event.data.tx_ref;
-    const payment = await Payment.findOne({ provider: 'flutterwave', providerReference: reference });
-    if (payment) {
-      payment.status = 'successful';
-      payment.paidAt = new Date();
-      payment.providerResponse = event;
-      await payment.save();
-      await Invoice.findByIdAndUpdate(payment.invoice, { status: 'paid', paidAt: new Date() });
+  try {
+    const signature = req.get('verif-hash');
+    if (!process.env.FLW_WEBHOOK_HASH || signature !== process.env.FLW_WEBHOOK_HASH) {
+      return res.status(401).json({ success: false, message: 'Invalid webhook' });
     }
+    const event = req.body;
+    if (event.event === 'charge.completed' && event.data?.status === 'successful') {
+      const reference = event.data.tx_ref;
+      const payment = await Payment.findOne({ provider: 'flutterwave', providerReference: reference });
+      if (payment) {
+        if (Math.round(Number(event.data.amount) * 100) !== payment.amountMinor || event.data.currency !== payment.currency) {
+          return res.status(400).json({ success: false, message: 'Payment amount or currency does not match' });
+        }
+        if (payment.status !== 'successful') await settleSuccessfulPayment(payment, event);
+      }
+    }
+    res.status(200).json({ success: true });
+  } catch (error) {
+    console.error('Flutterwave webhook processing error:', error);
+    res.status(500).json({ success: false, message: 'Webhook processing failed' });
   }
-  res.status(200).json({ success: true });
 };
 
 module.exports = { getReceipt, recordPayment, createInvoice, listInvoices, initializePayment, paystackWebhook, flutterwaveWebhook };

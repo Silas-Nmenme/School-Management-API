@@ -6,6 +6,7 @@ const Semester = require('../src/models/semester.schema');
 const Programme = require('../src/models/programme.schema');
 const CourseOffering = require('../src/models/course-offering.schema');
 const CourseRegistration = require('../src/models/course-registration.schema');
+const { programmeMatchesAdmission } = require('../src/services/academic-eligibility');
 
 test('academic session code is unique per tenant', () => {
   const index = AcademicSession.schema.indexes()
@@ -54,4 +55,11 @@ test('course registration prevents duplicate tenant student offering registratio
     );
   assert.ok(index);
   assert.equal(index[1].unique, true);
+});
+
+test('students can only match the department linked to their accepted admission', () => {
+  const admission = { departmentId: { _id: 'department-1' } };
+  assert.equal(programmeMatchesAdmission({ department: 'department-1' }, admission), true);
+  assert.equal(programmeMatchesAdmission({ department: 'department-2' }, admission), false);
+  assert.equal(programmeMatchesAdmission({ department: null }, admission), false);
 });

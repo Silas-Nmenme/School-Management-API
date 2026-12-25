@@ -12,6 +12,7 @@ const { parseUserAgent } = require("../utils/userAgentParser");
 const { getEmailService } = require("../emails/service.js");
 const { tenantFilter } = require("../middlewares/tenant");
 const { studentCourseMaterialFilter } = require("../services/course-material-access");
+const { findAcceptedAdmission } = require("../services/student-admission");
 
 const generateStudentId = () => {
     return 'STU' + Date.now() + Math.floor(Math.random() * 1000);
@@ -449,7 +450,8 @@ const getProfile = async (req, res) => {
         if (!student) {
             return res.status(404).json({ message: "Student not found" });
         }
-        return res.status(200).json({ profile: student });
+        const admission = await findAcceptedAdmission(req, student.email);
+        return res.status(200).json({ profile: student, admission });
     } catch (error) {
         console.error("Error getting profile:", error);
         return res.status(500).json({ message: "Internal server error" });

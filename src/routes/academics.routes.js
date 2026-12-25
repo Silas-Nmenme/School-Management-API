@@ -18,15 +18,16 @@ const {
 const router = express.Router();
 const adminOnly = [isAuthenticated, requireRole('admin', 'superadmin')];
 const academicAdmin = [isAuthenticated, requireRole('admin', 'superadmin', 'staff', 'teacher')];
+const academicViewer = [isAuthenticated, requireRole('admin', 'superadmin', 'staff', 'teacher', 'lecturer', 'student')];
 
 router.post('/sessions', ...adminOnly, requireActiveSubscription, createAcademicSession);
-router.get('/sessions', listAcademicSessions);
+router.get('/sessions', ...academicViewer, listAcademicSessions);
 router.post('/semesters', ...adminOnly, requireActiveSubscription, createSemester);
-router.get('/semesters', listSemesters);
+router.get('/semesters', ...academicViewer, listSemesters);
 router.post('/programmes', ...adminOnly, requireActiveSubscription, createProgramme);
-router.get('/programmes', listProgrammes);
+router.get('/programmes', ...academicViewer, listProgrammes);
 router.post('/offerings', ...adminOnly, requireActiveSubscription, createCourseOffering);
-router.get('/offerings', listCourseOfferings);
+router.get('/offerings', ...academicViewer, listCourseOfferings);
 
 router.post(
   '/registrations',
@@ -37,7 +38,8 @@ router.post(
 );
 router.get(
   '/registrations',
-  ...academicAdmin,
+  isAuthenticated,
+  requireRole('admin', 'superadmin', 'staff', 'teacher', 'student'),
   requireActiveSubscription,
   listCourseRegistrations
 );

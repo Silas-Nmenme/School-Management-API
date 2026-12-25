@@ -4,6 +4,9 @@ const Admin = require("../models/admin.schema.js");
 const Course = require("../models/course.schema.js");
 const Settings = require("../models/settings.schema.js");
 const Application = require("../models/application.schema.js");
+const CourseRegistration = require("../models/course-registration.schema");
+const Invoice = require("../models/invoice.schema");
+const Exam = require("../models/exam.schema");
 const bcrypt = require("bcryptjs");
 const jwt = require("jsonwebtoken");
 const saltRounds = 10;
@@ -596,13 +599,28 @@ const updateSettings = async (req, res) => {
 // Dashboard Overview
 const getDashboardOverview = async (req, res) => {
     try {
-        const totalStudents = await Student.countDocuments(tenantFilter(req));
-        const activeCourses = await Course.countDocuments(tenantFilter(req, { isActive: true }));
-        const staffMembers = await Staff.countDocuments(tenantFilter(req));
-        const pendingApplications = await Application.countDocuments(tenantFilter(req, { status: 'Pending' }));
-        const totalApplications = await Application.countDocuments(tenantFilter(req));
-        const recentApplications = await Application.find(tenantFilter(req)).sort({ submissionDate: -1 }).limit(5);
-        const systemUptime = 98; // This would typically be calculated from server metrics
+        const now = new Date();
+        const [
+            totalStudents,
+            activeCourses,
+            staffMembers,
+            pendingApplications,
+            totalApplications,
+            recentApplications,
+            pendingCourseRegistrations,
+            openInvoices,
+            upcomingExams
+        ] = await Promise.all([
+            Student.countDocuments(tenantFilter(req)),
+            Course.countDocuments(tenantFilter(req, { isActive: true })),
+            Staff.countDocuments(tenantFilter(req)),
+            Application.countDocuments(tenantFilter(req, { status: 'Pending' })),
+            Application.countDocuments(tenantFilter(req)),
+            Application.find(tenantFilter(req)).sort({ submissionDate: -1 }).limit(5),
+            CourseRegistration.countDocuments(tenantFilter(req, { status: 'pending' })),
+            Invoice.countDocuments(tenantFilter(req, { status: { $in: ['issued', 'partially_paid', 'overdue'] } })),
+            Exam.countDocuments(tenantFilter(req, { status: 'published', startsAt: { $gte: now } }))
+        ]);
         res.status(200).json({
             totalStudents,
             activeCourses,
@@ -610,7 +628,9 @@ const getDashboardOverview = async (req, res) => {
             totalApplications,
             pendingApplications,
             recentApplications,
-            systemUptime
+            pendingCourseRegistrations,
+            openInvoices,
+            upcomingExams
         });
     } catch (error) {
         console.error("Error fetching dashboard overview:", error);

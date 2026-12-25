@@ -7,6 +7,12 @@ const CourseRegistration = require('../models/course-registration.schema');
 const Student = require('../models/student.schema');
 const { tenantFilter } = require('../middlewares/tenant');
 
+const getAttemptDeadline = (attempt, exam) =>
+  new Date(Math.min(
+    exam.endsAt.getTime(),
+    attempt.startedAt.getTime() + exam.durationMinutes * 60 * 1000
+  ));
+
 const createExam = async (req, res) => {
   try {
     const { offering, title, instructions, startsAt, endsAt, durationMinutes, maxScore, status } = req.body;
@@ -39,10 +45,23 @@ const createExam = async (req, res) => {
 
 const listExams = async (req, res) => {
   const query = tenantFilter(req);
-  if (req.auth.role !== 'admin' && req.auth.role !== 'superadmin' && req.auth.role !== 'staff' && req.auth.role !== 'teacher') {
+  let studentOfferingIds = null;
+  if (req.auth.role === 'student') {
+    studentOfferingIds = await CourseRegistration.distinct(
+      'offering',
+      tenantFilter(req, { student: req.auth.id, status: 'registered' })
+    );
+    query.offering = { $in: studentOfferingIds };
+    query.status = 'published';
+  } else if (req.auth.role !== 'admin' && req.auth.role !== 'superadmin' && req.auth.role !== 'staff' && req.auth.role !== 'teacher' && req.auth.role !== 'lecturer') {
     query.status = 'published';
   }
-  if (req.query.offering) query.offering = req.query.offering;
+  if (req.query.offering) {
+    if (studentOfferingIds && !studentOfferingIds.some(id => String(id) === req.query.offering)) {
+      return res.status(200).json({ success: true, exams: [] });
+    }
+    query.offering = req.query.offering;
+  }
   const exams = await Exam.find(query).populate('offering').sort({ startsAt: 1 });
   res.status(200).json({ success: true, exams });
 };
@@ -97,9 +116,6 @@ const startExamAttempt = async (req, res) => {
     const exam = await Exam.findOne(tenantFilter(req, { _id: req.params.examId, status: 'published' }));
     if (!exam) return res.status(404).json({ success: false, message: 'Published exam not found' });
     const now = Date.now();
-    if (now < exam.startsAt.getTime() || now > exam.endsAt.getTime()) {
-      return res.status(400).json({ success: false, message: 'Exam is outside its scheduled window' });
-    }
 
     const student = await Student.findOne(tenantFilter(req, { _id: req.auth.id }));
     if (!student) return res.status(404).json({ success: false, message: 'Student not found' });
@@ -110,18 +126,35 @@ const startExamAttempt = async (req, res) => {
     }));
     if (!registration) return res.status(403).json({ success: false, message: 'Student is not registered for this exam' });
 
-    const attempt = await ExamAttempt.findOneAndUpdate(
-      tenantFilter(req, { exam: exam._id, student: student._id }),
-      {
+    let attempt = await ExamAttempt.findOne(tenantFilter(req, { exam: exam._id, student: student._id }));
+    if (attempt && attempt.status !== 'in_progress') {
+      return res.status(409).json({ success: false, message: 'An attempt has already been submitted for this exam' });
+    }
+    if (attempt && Date.now() > getAttemptDeadline(attempt, exam).getTime()) {
+      attempt.status = 'timed_out';
+      await attempt.save();
+      return res.status(410).json({ success: false, message: 'The exam attempt has timed out' });
+    }
+    if (!attempt && (now < exam.startsAt.getTime() || now > exam.endsAt.getTime())) {
+      return res.status(400).json({ success: false, message: 'Exam is outside its scheduled window' });
+    }
+    const isNewAttempt = !attempt;
+    if (!attempt) {
+      attempt = await ExamAttempt.create({
         tenant: req.tenantId,
         exam: exam._id,
         student: student._id,
         startedAt: new Date(),
         status: 'in_progress'
-      },
-      { new: true, upsert: true, runValidators: true, setDefaultsOnInsert: true }
-    );
-    res.status(201).json({ success: true, attempt, durationMinutes: exam.durationMinutes, endsAt: exam.endsAt });
+      });
+    }
+    res.status(isNewAttempt ? 201 : 200).json({
+      success: true,
+      attempt,
+      durationMinutes: exam.durationMinutes,
+      endsAt: exam.endsAt,
+      expiresAt: getAttemptDeadline(attempt, exam)
+    });
   } catch (error) {
     if (error.code === 11000) return res.status(409).json({ success: false, message: 'Exam attempt already exists' });
     res.status(500).json({ success: false, message: 'Failed to start exam attempt' });
@@ -138,6 +171,11 @@ const submitExamAttempt = async (req, res) => {
     if (!attempt) return res.status(404).json({ success: false, message: 'Active exam attempt not found' });
     const exam = await Exam.findOne(tenantFilter(req, { _id: attempt.exam }));
     if (!exam) return res.status(404).json({ success: false, message: 'Exam not found' });
+    if (Date.now() > getAttemptDeadline(attempt, exam).getTime()) {
+      attempt.status = 'timed_out';
+      await attempt.save();
+      return res.status(410).json({ success: false, message: 'The exam attempt has timed out' });
+    }
     const answers = req.body.answers || {};
     const integrityHash = crypto.createHash('sha256')
       .update(JSON.stringify(answers))
@@ -212,5 +250,6 @@ module.exports = {
   startExamAttempt,
   submitExamAttempt,
   publishExamResult,
-  listPublishedResults
+  listPublishedResults,
+  getAttemptDeadline
 };

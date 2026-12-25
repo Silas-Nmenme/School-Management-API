@@ -8,6 +8,8 @@ const Faculty = require('../models/faculty.schema');
 const Department = require('../models/department.schema');
 const Student = require('../models/student.schema');
 const { tenantFilter } = require('../middlewares/tenant');
+const { findAcceptedAdmission } = require('../services/student-admission');
+const { programmeMatchesAdmission } = require('../services/academic-eligibility');
 
 const createAcademicSession = async (req, res) => {
   try {
@@ -105,7 +107,16 @@ const createProgramme = async (req, res) => {
 };
 
 const listProgrammes = async (req, res) => {
-  const programmes = await Programme.find(tenantFilter(req))
+  const query = tenantFilter(req);
+  if (req.auth.role === 'student') {
+    const student = await Student.findOne(tenantFilter(req, { _id: req.auth.id })).select('email');
+    if (!student) return res.status(404).json({ success: false, message: 'Student not found' });
+    const admission = await findAcceptedAdmission(req, student.email);
+    const departmentId = admission?.departmentId?._id || admission?.departmentId;
+    if (!departmentId) return res.status(200).json({ success: true, programmes: [] });
+    query.department = departmentId;
+  }
+  const programmes = await Programme.find(query)
     .populate('faculty', 'name facultyId')
     .populate('department', 'name departmentId')
     .sort({ name: 1 });
@@ -148,16 +159,59 @@ const createCourseOffering = async (req, res) => {
 
 const listCourseOfferings = async (req, res) => {
   const query = tenantFilter(req);
-  if (req.query.status) query.status = req.query.status;
+  let admission = null;
+  if (req.auth?.role === 'student') {
+    const student = await Student.findOne(tenantFilter(req, { _id: req.auth.id })).select('email');
+    if (!student) return res.status(404).json({ success: false, message: 'Student not found' });
+    admission = await findAcceptedAdmission(req, student.email);
+    if (!admission) {
+      return res.status(200).json({
+        success: true,
+        admission: null,
+        offerings: [],
+        message: 'No accepted admission is linked to this student account'
+      });
+    }
+    const departmentId = admission.departmentId?._id || admission.departmentId;
+    if (!departmentId) {
+      return res.status(200).json({
+        success: true,
+        admission: null,
+        offerings: [],
+        message: 'The accepted admission has no department linked'
+      });
+    }
+    query.status = 'open';
+    query.programme = {
+      $in: await Programme.distinct(
+        '_id',
+        tenantFilter(req, { department: departmentId })
+      )
+    };
+  } else if (req.query.status) {
+    query.status = req.query.status;
+  }
   if (req.query.semester) query.semester = req.query.semester;
   const offerings = await CourseOffering.find(query)
     .populate('course', 'courseId name description')
-    .populate('programme', 'name code')
+    .populate({
+      path: 'programme',
+      select: 'name code department',
+      populate: { path: 'department', select: 'name departmentId' }
+    })
     .populate('academicSession', 'name code')
     .populate('semester', 'name code')
     .populate('lecturer', 'firstName lastName email')
     .sort({ createdAt: -1 });
-  res.status(200).json({ success: true, offerings });
+  res.status(200).json({
+    success: true,
+    admission: admission ? {
+      faculty: admission.facultyId,
+      department: admission.departmentId,
+      course: admission.course
+    } : null,
+    offerings
+  });
 };
 
 const registerForOffering = async (req, res) => {
@@ -165,14 +219,25 @@ const registerForOffering = async (req, res) => {
     const { offering, units } = req.body;
     if (!offering) return res.status(400).json({ success: false, message: 'Course offering is required' });
 
-    const offeringRecord = await CourseOffering.findOne(tenantFilter(req, { _id: offering, status: 'open' }));
-    if (!offeringRecord) return res.status(404).json({ success: false, message: 'Open course offering not found' });
-
-    const [student, existingCount] = await Promise.all([
-      Student.findOne(tenantFilter(req, { _id: req.auth.id })),
-      CourseRegistration.countDocuments(tenantFilter(req, { offering: offeringRecord._id, status: 'registered' }))
-    ]);
+    const student = await Student.findOne(tenantFilter(req, { _id: req.auth.id })).select('email');
     if (!student) return res.status(404).json({ success: false, message: 'Student not found' });
+    const admission = await findAcceptedAdmission(req, student.email);
+    if (!admission) {
+      return res.status(403).json({ success: false, message: 'An accepted admission is required to register for courses' });
+    }
+
+    const offeringRecord = await CourseOffering.findOne(
+      tenantFilter(req, { _id: offering, status: 'open' })
+    ).populate('programme', 'department');
+    if (!offeringRecord) return res.status(404).json({ success: false, message: 'Open course offering not found' });
+    if (!programmeMatchesAdmission(offeringRecord.programme, admission)) {
+      return res.status(403).json({ success: false, message: 'This course is outside your admitted department' });
+    }
+
+    const existingCount = await CourseRegistration.countDocuments(tenantFilter(req, {
+      offering: offeringRecord._id,
+      status: { $in: ['pending', 'registered'] }
+    }));
     if (existingCount >= offeringRecord.capacity) {
       return res.status(409).json({ success: false, message: 'Course offering is full' });
     }
@@ -209,11 +274,23 @@ const approveCourseRegistration = async (req, res) => {
 
 const listCourseRegistrations = async (req, res) => {
   const query = tenantFilter(req);
-  if (req.query.student) query.student = req.query.student;
+  if (req.auth.role === 'student') {
+    query.student = req.auth.id;
+  } else if (req.query.student) {
+    query.student = req.query.student;
+  }
   if (req.query.status) query.status = req.query.status;
   const registrations = await CourseRegistration.find(query)
     .populate('student', 'Firstname Lastname email studentId')
-    .populate('offering')
+    .populate({
+      path: 'offering',
+      populate: [
+        { path: 'course', select: 'courseId name' },
+        { path: 'programme', select: 'name code department', populate: { path: 'department', select: 'name' } },
+        { path: 'academicSession', select: 'name code' },
+        { path: 'semester', select: 'name code' }
+      ]
+    })
     .populate('academicSession', 'name code')
     .populate('semester', 'name code')
     .sort({ createdAt: -1 });

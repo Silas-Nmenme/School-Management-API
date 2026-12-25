@@ -11,7 +11,9 @@
   const state = {
     tenant: null,
     loading: false,
-    modal: null
+    modal: null,
+    platformTenants: [],
+    examTimer: null
   };
 
   function escapeHtml(value) {
@@ -286,21 +288,40 @@
 
   async function renderPlatform() {
     if (!isAuthenticated(['superadmin'])) return navigate('login');
-    const content = `<div class="welcome-row"><div><div class="eyebrow">Platform</div><h2>Institution network</h2><p>Approve, monitor, suspend, and provision schools.</p></div><button class="btn btn-primary" data-action="refresh-platform">Refresh</button></div><div id="platform-content"><div class="skeleton"></div></div>`;
+    const content = `<div class="welcome-row"><div><div class="eyebrow">Platform</div><h2>Institution network</h2><p>Review school onboarding, subscriptions, and account access across the platform.</p></div><button class="btn btn-primary" data-action="refresh-platform">Refresh</button></div><div id="platform-content"></div><section class="panel"><div class="panel-header"><h3>Registered schools</h3><span id="platform-school-count" class="muted"></span></div><div class="toolbar" style="padding:14px"><input id="platform-school-search" type="search" placeholder="Search school, portal ID, or email" aria-label="Search schools"><select id="platform-school-status" aria-label="Filter schools by status"><option value="all">All statuses</option><option value="pending">Pending</option><option value="active">Active</option><option value="suspended">Suspended</option><option value="deactivated">Deactivated</option></select></div><div id="platform-schools" class="table-wrap"><div class="skeleton"></div></div></section>`;
     app.innerHTML = shell('Platform administration', 'Super administrator', [
       { route: 'platform', icon: '◎', label: 'Schools' },
       { route: 'applications', icon: '▧', label: 'Global applications' }
     ], 'Super administrator', content);
+    document.getElementById('platform-school-search').addEventListener('input', renderPlatformTenants);
+    document.getElementById('platform-school-status').addEventListener('change', renderPlatformTenants);
     await loadPlatform();
   }
 
   async function loadPlatform() {
-    window.EdvoraPlatform.stats();
     const target = document.getElementById('platform-content');
     try {
-      const data = await SchoolApi.request('/tenants/platform');
-      target.innerHTML = `<div class="panel"><div class="panel-header"><h3>Registered schools</h3><span class="status active">${data.tenants.length} institutions</span></div><div class="table-wrap"><table><thead><tr><th>Institution</th><th>Identifier</th><th>Status</th><th>Action</th></tr></thead><tbody>${data.tenants.map(t => `<tr><td><button type="button" class="link-button" data-school="${escapeHtml(t._id)}">${escapeHtml(t.name)}</button></td><td>${escapeHtml(t.slug)}</td><td>${statusBadge(t.status)}</td><td><div class="toolbar-actions"><button class="btn btn-sm btn-secondary" data-tenant-status="${escapeHtml(t._id)}" data-status="active">Activate</button><button class="btn btn-sm btn-danger" data-tenant-status="${escapeHtml(t._id)}" data-status="suspended">Suspend</button><button class="btn btn-sm btn-outline" data-provision="${escapeHtml(t._id)}">Provision admin</button><button class="btn btn-sm btn-outline" data-tenant-subscription="${escapeHtml(t._id)}">Subscription</button><button class="btn btn-sm btn-outline" data-tenant-memberships="${escapeHtml(t._id)}">Members</button></div></td></tr>`).join('')}</tbody></table></div></div>`;
+      const [data] = await Promise.all([
+        SchoolApi.request('/tenants/platform'),
+        window.EdvoraPlatform.stats()
+      ]);
+      state.platformTenants = data.tenants || [];
+      renderPlatformTenants();
     } catch (error) { target.innerHTML = `<div class="empty"><div><div class="empty-icon">!</div>${escapeHtml(error.message)}</div></div>`; }
+  }
+
+  function renderPlatformTenants() {
+    const target = document.getElementById('platform-schools');
+    if (!target) return;
+    const search = document.getElementById('platform-school-search')?.value.trim().toLowerCase() || '';
+    const status = document.getElementById('platform-school-status')?.value || 'all';
+    const tenants = state.platformTenants.filter(tenant => {
+      const matchesSearch = `${tenant.name || ''} ${tenant.slug || ''} ${tenant.contactEmail || ''}`.toLowerCase().includes(search);
+      return matchesSearch && (status === 'all' || tenant.status === status);
+    });
+    const count = document.getElementById('platform-school-count');
+    if (count) count.textContent = `${tenants.length} of ${state.platformTenants.length} institutions`;
+    target.innerHTML = tenants.length ? `<div class="table-wrap"><table><thead><tr><th>Institution</th><th>Identifier</th><th>Status</th><th>Action</th></tr></thead><tbody>${tenants.map(t => `<tr><td><button type="button" class="link-button" data-school="${escapeHtml(t._id)}">${escapeHtml(t.name)}</button><br><span class="muted">${escapeHtml(t.contactEmail || '')}</span></td><td>${escapeHtml(t.slug)}</td><td>${statusBadge(t.status)}</td><td><div class="toolbar-actions">${t.status !== 'active' ? `<button class="btn btn-sm btn-secondary" data-tenant-status="${escapeHtml(t._id)}" data-status="active">${t.status === 'suspended' ? 'Reactivate' : 'Activate'}</button>` : ''}${t.status === 'active' ? `<button class="btn btn-sm btn-danger" data-tenant-status="${escapeHtml(t._id)}" data-status="suspended">Suspend</button>` : ''}<button class="btn btn-sm btn-outline" data-provision="${escapeHtml(t._id)}">Provision admin</button><button class="btn btn-sm btn-outline" data-tenant-subscription="${escapeHtml(t._id)}">Subscription</button><button class="btn btn-sm btn-outline" data-tenant-memberships="${escapeHtml(t._id)}">Members</button></div></td></tr>`).join('')}</tbody></table></div>` : `<div class="empty"><div><div class="empty-icon">◎</div>No schools match these filters.</div></div>`;
   }
 
   async function updateTenantStatus(id, status) {
@@ -324,6 +345,10 @@
   }
 
   function closeModal() {
+    if (state.examTimer) {
+      clearInterval(state.examTimer);
+      state.examTimer = null;
+    }
     document.querySelector('.modal-backdrop')?.remove();
     state.modal = null;
   }
@@ -347,7 +372,7 @@
     ], 'School administrator', `<div id="admin-content"><div class="metric-grid"><div class="skeleton"></div><div class="skeleton"></div><div class="skeleton"></div><div class="skeleton"></div></div></div>`);
     try {
       const data = await SchoolApi.request('/admin/dashboard/overview');
-      app.querySelector('#admin-content').innerHTML = `<div class="welcome-row"><div><div class="eyebrow">Management overview</div><h2>Good ${new Date().getHours() < 12 ? 'morning' : 'afternoon'}.</h2><p>Monitor institution activity and academic operations.</p></div><button class="btn btn-primary" data-action="open-user-modal">Add student or staff</button></div><div class="metric-grid">${metricCard('Students', data.totalStudents, 'ST')}${metricCard('Active courses', data.activeCourses, 'CO')}${metricCard('Staff members', data.staffMembers, 'SF')}${metricCard('Pending applications', data.pendingApplications, 'AP')}</div><div class="dashboard-grid"><div class="panel"><div class="panel-header"><h3>Recent applications</h3><button class="btn btn-sm btn-secondary" data-route="applications">View all</button></div><div class="table-wrap">${applicationsTable(data.recentApplications || [])}</div></div><div class="panel"><div class="panel-header"><h3>Activity summary</h3></div><div class="panel-body"><p><strong>${data.totalApplications}</strong> total applications</p><p><strong>${data.systemUptime || 98}%</strong> service availability</p></div></div></div>`;
+      app.querySelector('#admin-content').innerHTML = `<div class="welcome-row"><div><div class="eyebrow">Management overview</div><h2>Good ${new Date().getHours() < 12 ? 'morning' : 'afternoon'}.</h2><p>Monitor your institution’s admissions, teaching, examinations, and fees.</p></div><button class="btn btn-primary" data-action="open-user-modal">Add student or staff</button></div><div class="metric-grid">${metricCard('Students', data.totalStudents, 'ST')}${metricCard('Active courses', data.activeCourses, 'CO')}${metricCard('Staff members', data.staffMembers, 'SF')}${metricCard('Pending applications', data.pendingApplications, 'AP')}${metricCard('Course requests to review', data.pendingCourseRegistrations, 'CR')}${metricCard('Open fee invoices', data.openInvoices, '₦')}${metricCard('Upcoming examinations', data.upcomingExams, 'EX')}</div><div class="dashboard-grid"><div class="panel"><div class="panel-header"><h3>Recent applications</h3><button class="btn btn-sm btn-secondary" data-route="applications">View all</button></div><div class="table-wrap">${applicationsTable(data.recentApplications || [])}</div></div><div class="panel"><div class="panel-header"><h3>Operational summary</h3></div><div class="panel-body"><p><strong>${data.totalApplications}</strong> applications received</p><p><strong>${data.pendingCourseRegistrations}</strong> course registration requests need review.</p><p><strong>${data.openInvoices}</strong> invoices remain open.</p><div class="toolbar-actions"><button class="btn btn-sm btn-outline" data-route="academics">Review course requests</button><button class="btn btn-sm btn-outline" data-route="payments">Open finance</button></div></div></div></div>`;
     } catch (error) {
       app.querySelector('#admin-content').innerHTML = `<div class="empty"><div><div class="empty-icon">!</div>${escapeHtml(error.message)}</div></div>`;
     }
@@ -359,15 +384,31 @@
   }
 
   async function renderStaff() {
+    const role = getRole();
     if (!isAuthenticated(['staff', 'teacher', 'lecturer', 'administrator', 'finance', 'librarian'])) return navigate('login');
-    app.innerHTML = shell('Staff workspace', 'Academic operations', [
-      { route: 'staff', icon: '◫', label: 'Overview' },
-      { route: 'people', icon: '◎', label: 'Students & team' },
-      { route: 'lms', icon: '▤', label: 'Learning' },
-      { route: 'exams', icon: '◈', label: 'Examinations' },
-      { route: 'files', icon: '↥', label: 'Files' },
-      { route: 'profile', icon: '⚙', label: 'Account' }
-    ], 'Staff', `<div id="staff-content"><div class="metric-grid"><div class="skeleton"></div><div class="skeleton"></div><div class="skeleton"></div></div></div>`);
+    const staffDashboardRoles = ['staff', 'teacher', 'administrator'];
+    const academicRoles = ['staff', 'teacher', 'lecturer'];
+    const navigation = [];
+    if (staffDashboardRoles.includes(role)) navigation.push({ route: 'staff', icon: '◫', label: 'Overview' });
+    if (['staff', 'teacher', 'administrator'].includes(role)) navigation.push({ route: 'people', icon: '◎', label: 'Students & team' });
+    if (academicRoles.includes(role)) {
+      navigation.push(
+        { route: 'academics', icon: '◷', label: 'Academics' },
+        { route: 'lms', icon: '▤', label: 'Learning' },
+        { route: 'exams', icon: '◈', label: 'Examinations' },
+        { route: 'files', icon: '↥', label: 'Files' }
+      );
+    }
+    if (role === 'finance') navigation.push({ route: 'payments', icon: '₦', label: 'Finance' });
+    navigation.push({ route: 'profile', icon: '⚙', label: 'Account' });
+    if (!staffDashboardRoles.includes(role)) {
+      const nextStep = role === 'finance'
+        ? '<p>Review invoices and record school fee payments in the finance workspace.</p><button class="btn btn-primary" data-route="payments">Open finance</button>'
+        : '<p>Open an available workspace from the navigation to continue.</p>';
+      app.innerHTML = shell('Staff workspace', 'Role-specific access', navigation, role, `<section class="panel"><div class="panel-header"><h3>${escapeHtml(role)} workspace</h3></div><div class="panel-body">${nextStep}</div></section>`);
+      return;
+    }
+    app.innerHTML = shell('Staff workspace', 'Academic operations', navigation, 'Staff', `<div id="staff-content"><div class="metric-grid"><div class="skeleton"></div><div class="skeleton"></div><div class="skeleton"></div></div></div>`);
     try {
       const data = await SchoolApi.request('/staff/dashboard');
       app.querySelector('#staff-content').innerHTML = `<div class="welcome-row"><div><div class="eyebrow">Staff workspace</div><h2>${escapeHtml(data.staff?.firstName || 'Welcome')}.</h2><p>${escapeHtml(data.staff?.department || 'Institutional staff')}</p></div></div><div class="metric-grid">${metricCard('Students', data.metrics?.totalStudents, 'ST')}${metricCard('Active courses', data.metrics?.activeCourses, 'CO')}${metricCard('Pending applications', data.metrics?.pendingApplications, 'AP')}</div><div class="panel"><div class="panel-header"><h3>Responsibilities</h3></div><div class="panel-body">${(data.responsibilities || []).map(r => `<p>• ${escapeHtml(r)}</p>`).join('')}</div></div>`;
@@ -387,15 +428,42 @@
       { route: 'support', icon: '✉', label: 'Support' }
     ], 'Student', `<div id="student-content"><div class="metric-grid"><div class="skeleton"></div><div class="skeleton"></div><div class="skeleton"></div></div></div>`);
     try {
-      const [profile, courses, grades, exams, activity] = await Promise.all([
+      const results = await Promise.allSettled([
         SchoolApi.request('/students/profile'),
-        SchoolApi.request('/students/courses'),
+        SchoolApi.request('/academics/registrations'),
         SchoolApi.request('/students/grades'),
-        SchoolApi.request('/students/exams'),
+        SchoolApi.request('/exams'),
+        SchoolApi.request('/exams/results/published'),
+        SchoolApi.request('/payments/invoices'),
         SchoolApi.request('/students/recent-activity')
       ]);
-      const p = profile.profile;
-      app.querySelector('#student-content').innerHTML = `<div class="welcome-row"><div><div class="eyebrow">Student overview</div><h2>Hello, ${escapeHtml(p?.Firstname || p?.LastName || 'Student')}.</h2><p>Student ID ${escapeHtml(p?.studentId || '-')}</p></div></div><div class="metric-grid">${metricCard('Registered courses', courses.courses?.length, 'CO')}${metricCard('Published grades', grades.grades?.length, 'GR')}${metricCard('Exam registrations', exams.exams?.length, 'EX')}${metricCard('Profile', p?.email ? 'Complete' : 'Review', 'PR')}</div><div class="dashboard-grid"><div class="panel"><div class="panel-header"><h3>My courses</h3><button class="btn btn-sm btn-secondary" data-route="academics">View courses</button></div><div class="table-wrap">${coursesTable(courses.courses || [])}</div></div><div class="panel"><div class="panel-header"><h3>Recent grades</h3></div><div class="table-wrap">${gradesTable(grades.grades || [])}</div></div></div><div class="panel" style="margin-top:16px"><div class="panel-header"><h3>Recent activity</h3></div><div class="panel-body">${activity.recentActivity?.length ? activity.recentActivity.slice(-8).reverse().map(item => `<p><strong>${escapeHtml(item.action)}</strong><br><span class="muted">${escapeHtml(item.timestamp ? new Date(item.timestamp).toLocaleString() : '')} ${escapeHtml(item.details || '')}</span></p>`).join('') : '<div class="empty"><div>No recent activity.</div></div>'}</div></div>`;
+      const [profileResult, registrationResult, gradesResult, examsResult, resultsResult, invoicesResult, activityResult] = results;
+      if (profileResult.status === 'rejected') throw profileResult.reason;
+      const profile = profileResult.value;
+      const p = profile.profile || {};
+      const registrations = registrationResult.status === 'fulfilled' ? registrationResult.value.registrations || [] : [];
+      const grades = gradesResult.status === 'fulfilled' ? gradesResult.value.grades || [] : [];
+      const exams = examsResult.status === 'fulfilled' ? examsResult.value.exams || [] : [];
+      const publishedResults = resultsResult.status === 'fulfilled' ? resultsResult.value.results || [] : [];
+      const invoices = invoicesResult.status === 'fulfilled' ? invoicesResult.value.invoices || [] : [];
+      const activity = activityResult.status === 'fulfilled' ? activityResult.value.recentActivity || [] : [];
+      const enrolled = registrations.filter(item => item.status === 'registered');
+      const pending = registrations.filter(item => item.status === 'pending');
+      const openInvoices = invoices.filter(item => Number(item.balanceMinor ?? item.amountMinor) > 0);
+      const outstandingByCurrency = openInvoices.reduce((totals, invoice) => {
+        const currency = invoice.currency || 'NGN';
+        totals[currency] = (totals[currency] || 0) + Number(invoice.balanceMinor ?? invoice.amountMinor);
+        return totals;
+      }, {});
+      const admission = profile.admission;
+      const admissionText = admission
+        ? `${admission.departmentId?.name || admission.departmentName || 'Department'}${admission.facultyId?.name || admission.facultyName ? ` · ${admission.facultyId?.name || admission.facultyName}` : ''}`
+        : 'No accepted admission is linked to this account. Contact the registrar.';
+      const courseRows = registrations.length ? `<table><thead><tr><th>Course</th><th>Programme</th><th>Session / semester</th><th>Status</th></tr></thead><tbody>${registrations.slice(0, 6).map(item => `<tr><td>${escapeHtml(item.offering?.course?.name || 'Course')}</td><td>${escapeHtml(item.offering?.programme?.name || '-')}</td><td>${escapeHtml(item.academicSession?.code || item.academicSession?.name || '-')} / ${escapeHtml(item.semester?.name || '-')}</td><td>${statusBadge(item.status)}</td></tr>`).join('')}</tbody></table>` : '<div class="empty"><div>No course requests or registrations yet.</div></div>';
+      const examRows = exams.length ? `<table><thead><tr><th>Examination</th><th>Course</th><th>Schedule</th></tr></thead><tbody>${exams.slice(0, 5).map(item => `<tr><td>${escapeHtml(item.title)}</td><td>${escapeHtml(item.offering?.course?.name || '-')}</td><td>${escapeHtml(item.startsAt ? new Date(item.startsAt).toLocaleString() : '-')}</td></tr>`).join('')}</tbody></table>` : '<div class="empty"><div>No eligible published examinations.</div></div>';
+      const feeSummary = Object.entries(outstandingByCurrency).map(([currency, amount]) => `<p><strong>${escapeHtml(currency)} ${(amount / 100).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</strong> outstanding across ${openInvoices.filter(invoice => invoice.currency === currency).length} invoice(s)</p>`).join('') || '<p class="muted">No fees are currently due.</p>';
+      const sectionError = result => result.status === 'rejected' ? `<p class="muted">${escapeHtml(result.reason.message)}</p>` : '';
+      app.querySelector('#student-content').innerHTML = `<div class="welcome-row"><div><div class="eyebrow">${escapeHtml(state.tenant?.name || 'School portal')} · Student portal</div><h2>Welcome, ${escapeHtml(`${p.Firstname || ''} ${p.Lastname || ''}`.trim() || 'Student')}.</h2><p>Student ID ${escapeHtml(p.studentId || '-')} · ${escapeHtml(admission?.course || 'Academic account')}</p></div><div class="toolbar-actions"><button class="btn btn-primary" data-route="academics">Browse my courses</button><button class="btn btn-outline" data-route="payments">Pay school fees</button></div></div><section class="panel"><div class="panel-header"><h3>Admission record</h3><span class="status ${admission ? 'active' : 'pending'}">${admission ? 'Accepted' : 'Needs review'}</span></div><div class="panel-body"><p>${escapeHtml(admissionText)}</p></div></section><div class="metric-grid">${metricCard('Registered courses', enrolled.length, 'CO')}${metricCard('Requests awaiting approval', pending.length, 'CR')}${metricCard('Eligible examinations', exams.length, 'EX')}${metricCard('Published results', publishedResults.length, 'GR')}${metricCard('Open fee invoices', openInvoices.length, '₦')}</div><div class="dashboard-grid"><section class="panel"><div class="panel-header"><h3>Course registrations</h3><button class="btn btn-sm btn-secondary" data-route="academics">View catalogue</button></div><div class="table-wrap">${courseRows}${sectionError(registrationResult)}</div></section><section class="panel"><div class="panel-header"><h3>Fees and balances</h3><button class="btn btn-sm btn-secondary" data-route="payments">View invoices</button></div><div class="panel-body">${feeSummary}${sectionError(invoicesResult)}</div></section><section class="panel"><div class="panel-header"><h3>Upcoming examinations</h3><button class="btn btn-sm btn-secondary" data-route="exams">Open exams</button></div><div class="table-wrap">${examRows}${sectionError(examsResult)}</div></section><section class="panel"><div class="panel-header"><h3>Recent grades</h3></div><div class="table-wrap">${gradesTable(grades)}</div>${sectionError(gradesResult)}</section></div><div class="panel" style="margin-top:16px"><div class="panel-header"><h3>Recent activity</h3></div><div class="panel-body">${activity.length ? activity.slice(-8).reverse().map(item => `<p><strong>${escapeHtml(item.action)}</strong><br><span class="muted">${escapeHtml(item.timestamp ? new Date(item.timestamp).toLocaleString() : '')} ${escapeHtml(item.details || '')}</span></p>`).join('') : '<div class="empty"><div>No recent activity.</div></div>'}${sectionError(activityResult)}</div></div>`;
     } catch (error) { app.querySelector('#student-content').innerHTML = `<div class="empty"><div><div class="empty-icon">!</div>${escapeHtml(error.message)}</div></div>`; }
   }
 
@@ -629,10 +697,31 @@
     if (event.target.closest('[data-action="open-user-modal"]')) openModal('Add user', `<form id="user-form"><div class="form-grid"><div class="field full"><label>User type</label><select name="type" id="user-type"><option value="student">Student</option><option value="staff">Staff</option></select></div><div class="field"><label>First name</label><input name="firstName" required></div><div class="field"><label>Last name</label><input name="lastName" required></div><div class="field"><label>Email</label><input name="email" type="email" required></div><div class="field"><label>Phone</label><input name="phone" required></div><div class="field"><label>Password</label><input name="password" type="password" minlength="8" required></div><div class="field" id="student-id-field"><label>Student ID</label><input name="studentId"></div><div class="field" id="age-field"><label>Age</label><input name="age" type="number" min="1" max="150"></div><div class="field hidden" id="role-field"><label>Staff role</label><select name="role"><option value="staff">Staff</option><option value="teacher">Teacher</option><option value="administrator">Administrator</option><option value="lecturer">Lecturer</option><option value="finance">Finance</option><option value="librarian">Librarian</option></select></div><div class="field hidden" id="department-field"><label>Department</label><input name="department"></div></div><div class="modal-footer"><button type="button" class="btn btn-secondary" data-close-modal>Cancel</button><button class="btn btn-primary" type="submit">Add user</button></div></form>`);
     const startExam = event.target.closest('[data-start-exam]');
     if (startExam) {
+      startExam.disabled = true;
       try {
         const result = await SchoolApi.request(`/exams/${startExam.dataset.startExam}/attempts`, { method: 'POST', body: '{}' });
-        openModal('Exam attempt', `<form id="exam-submit-form"><input type="hidden" name="attempt" value="${escapeHtml(result.attempt._id)}"><div class="field full"><label>Answers (JSON or written response)</label><textarea name="answers" required></textarea></div><div class="modal-footer"><button type="button" class="btn btn-secondary" data-close-modal>Cancel</button><button class="btn btn-primary" type="submit">Submit attempt</button></div></form><p class="status pending">Duration: ${escapeHtml(result.durationMinutes)} minutes</p>`);
-      } catch (error) { toast(error.message, 'error'); }
+        const deadline = new Date(result.expiresAt || Date.now() + Number(result.durationMinutes || 0) * 60000).getTime();
+        startExam.disabled = false;
+        openModal('Exam attempt', `<form id="exam-submit-form"><input type="hidden" name="attempt" value="${escapeHtml(result.attempt._id)}"><p>Submit your response before the timer expires. The deadline is enforced by the school server.</p><p class="status pending">Time remaining: <strong id="exam-countdown">--:--</strong></p><div class="field full"><label>Answers (JSON or written response)</label><textarea name="answers" required></textarea></div><div class="modal-footer"><button type="button" class="btn btn-secondary" data-close-modal>Close</button><button class="btn btn-primary" type="submit">Submit attempt</button></div></form>`);
+        const countdown = document.getElementById('exam-countdown');
+        const submit = document.querySelector('#exam-submit-form [type="submit"]');
+        const updateCountdown = () => {
+          const remaining = Math.max(0, deadline - Date.now());
+          const seconds = Math.floor(remaining / 1000);
+          if (countdown) countdown.textContent = `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
+          if (remaining === 0) {
+            if (countdown) countdown.textContent = 'Expired';
+            if (submit) submit.disabled = true;
+            clearInterval(state.examTimer);
+            state.examTimer = null;
+          }
+        };
+        updateCountdown();
+        state.examTimer = setInterval(updateCountdown, 1000);
+      } catch (error) {
+        startExam.disabled = error.status === 409 || error.status === 410;
+        toast(error.message, 'error');
+      }
     }
     const registerOffering = event.target.closest('[data-register-offering]');
     if (registerOffering) {

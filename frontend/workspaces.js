@@ -9,13 +9,13 @@
     semesters: [],
     programmes: [],
     offerings: [],
+    courseRegistrations: [],
+    studentAdmission: null,
     staff: [],
     students: [],
     exams: [],
     visits: [],
     assets: [],
-    legacyStudentCourses: [],
-    legacyStudentExams: [],
     examAttempts: [],
     examAttemptsPage: 1,
     examAttemptsPagination: null
@@ -62,15 +62,22 @@
       ];
     }
     if (isStaff()) {
-      return [
-        { route: 'staff', icon: '◫', label: 'Overview' },
-        { route: 'people', icon: '◎', label: 'Students & team' },
-        { route: 'academics', icon: '◷', label: 'Academics' },
-        { route: 'lms', icon: '▤', label: 'Learning' },
-        { route: 'exams', icon: '◈', label: 'Examinations' },
-        { route: 'files', icon: '↥', label: 'Files' },
-        { route: 'profile', icon: '⚙', label: 'Account' }
-      ];
+      const items = [];
+      if (['staff', 'teacher', 'administrator'].includes(role())) {
+        items.push({ route: 'staff', icon: '◫', label: 'Overview' });
+        items.push({ route: 'people', icon: '◎', label: 'Students & team' });
+      }
+      if (academicStaffRoles.includes(role())) {
+        items.push({ route: 'academics', icon: '◷', label: 'Academics' });
+        items.push({ route: 'lms', icon: '▤', label: 'Learning' });
+        items.push({ route: 'exams', icon: '◈', label: 'Examinations' });
+      }
+      if (['staff', 'teacher', 'lecturer'].includes(role())) {
+        items.push({ route: 'files', icon: '↥', label: 'Files' });
+      }
+      if (role() === 'finance') items.push({ route: 'payments', icon: '₦', label: 'Finance' });
+      items.push({ route: 'profile', icon: '⚙', label: 'Account' });
+      return items;
     }
     return [
       { route: 'student', icon: '◫', label: 'Overview' },
@@ -231,7 +238,10 @@
 
   async function renderPeople() {
     if (!requireAnyUser()) return;
-    if (isStaff() && !isAdmin()) return renderStaffPeople();
+    if (isStaff() && !isAdmin()) {
+      if (['staff', 'teacher', 'administrator'].includes(role())) return renderStaffPeople();
+      return page('People access unavailable', 'Account permissions', alertBox('This account role is not permitted to access the staff directory.', true));
+    }
     if (!requireAdmin()) return;
     page('People directory', 'Students and staff', `<div class="welcome-row"><div><div class="eyebrow">Institution directory</div><h2>Manage students and staff</h2><p>Only school administrators can add, edit, or remove accounts.</p></div><button class="btn btn-primary" data-action="open-user-modal">Add student or staff</button></div><div class="dashboard-grid"><section class="panel"><div class="panel-header"><h3>Students</h3><button class="btn btn-sm btn-secondary" data-refresh-people="students">Refresh</button></div><div id="people-students" class="table-wrap"><div class="skeleton"></div></div></section><section class="panel"><div class="panel-header"><h3>Staff</h3><button class="btn btn-sm btn-secondary" data-refresh-people="staff">Refresh</button></div><div id="people-staff" class="table-wrap"><div class="skeleton"></div></div></section></div>`);
     loadPeople();
@@ -281,10 +291,12 @@
     }
   }
 
-  function openFormModal(title, formId, body, id) {
-    const context = id ? { id } : {};
-    document.body.insertAdjacentHTML('beforeend', `<div class="modal-backdrop"><section class="modal" role="dialog" aria-modal="true"><div class="modal-header"><h3>${h(title)}</h3><button class="icon-button" data-close-workspace-modal aria-label="Close">×</button></div><div class="modal-body"><form id="${h(formId)}">${body}<div class="modal-footer"><button type="button" class="btn btn-secondary" data-close-workspace-modal>Cancel</button><button class="btn btn-primary" type="submit">Save</button></div></form></div></section></div>`);
-    document.querySelector('.modal-backdrop:last-of-type').dataset.context = JSON.stringify(context);
+  function openFormModal(title, formId, body, context = {}, submitLabel = 'Save') {
+    const formContext = context && typeof context === 'object' ? context : context ? { id: context } : {};
+    const submitButton = submitLabel ? `<button class="btn btn-primary" type="submit">${h(submitLabel)}</button>` : '';
+    const closeLabel = submitLabel ? 'Cancel' : 'Close';
+    document.body.insertAdjacentHTML('beforeend', `<div class="modal-backdrop"><section class="modal" role="dialog" aria-modal="true"><div class="modal-header"><h3>${h(title)}</h3><button class="icon-button" data-close-workspace-modal aria-label="Close">×</button></div><div class="modal-body"><form id="${h(formId)}">${body}<div class="modal-footer"><button type="button" class="btn btn-secondary" data-close-workspace-modal>${closeLabel}</button>${submitButton}</div></form></div></section></div>`);
+    document.querySelector('.modal-backdrop:last-of-type').dataset.context = JSON.stringify(formContext);
   }
 
   async function renderPublicStudentRegistration() {
@@ -377,7 +389,9 @@
 
   async function renderAcademics() {
     if (!requireAnyUser()) return;
-    if (!isAdmin() && !isStaff() && role() !== 'student') return SchoolApp.navigate('login');
+    if (!isAdmin() && !academicStaffRoles.includes(role()) && role() !== 'student') {
+      return page('Academic access unavailable', 'Account permissions', alertBox('This account role is not permitted to access academic operations.', true));
+    }
     const manager = canManageRegistrations();
     const content = `<div class="welcome-row"><div><div class="eyebrow">Academic operations</div><h2>${role() === 'student' ? 'Course offerings' : 'Calendar, programmes and registrations'}</h2><p>Offerings depend on an existing course, programme, session, and semester.</p></div><button class="btn btn-outline" data-refresh-academics>Refresh</button></div>
       ${isAdmin() ? `<div class="dashboard-grid">
@@ -386,7 +400,7 @@
         <section class="panel"><div class="panel-header"><h3>Programme</h3></div><div class="panel-body"><form id="programme-form"><div class="form-grid">${selectField('Faculty', 'faculty', optionRows(state.faculties, '_id', 'name'), true)}${selectField('Department', 'department', optionRows(state.departments, '_id', 'name'), true)}${field('Programme name', 'name', { required: true })}${field('Code', 'code', { required: true })}${selectField('Level', 'level', ['diploma','undergraduate','postgraduate','masters','doctoral'].map(value => ({ value, label: value })), true)}${field('Duration (semesters)', 'durationSemesters', { type: 'number', min: 1, required: true })}</div><div class="form-actions"><button class="btn btn-primary" type="submit">Create programme</button></div></form></div></section>
       </div>` : ''}
       <section class="panel" style="margin-top:16px"><div class="panel-header"><h3>Course offering</h3></div>${isAdmin() ? `<div class="panel-body"><form id="academic-offering-form"><div class="form-grid">${selectField('Course', 'course', optionRows(state.courses, '_id', item => `${item.courseId} — ${item.name}`), true)}${selectField('Programme', 'programme', optionRows(state.programmes, '_id', item => `${item.code} — ${item.name}`), true)}${selectField('Session', 'academicSession', optionRows(state.sessions, '_id', item => `${item.code} — ${item.name}`), true)}${selectField('Semester', 'semester', optionRows(state.semesters, '_id', item => `${item.code} — ${item.name}`), true)}${selectField('Lecturer', 'lecturer', optionRows(state.staff, '_id', item => `${item.firstName} ${item.lastName}`))}${field('Capacity', 'capacity', { type: 'number', min: 1, required: true })}${selectField('Status', 'status', ['draft','open','closed','cancelled'].map(value => ({ value, label: value })), true)}</div><div class="form-actions"><button class="btn btn-primary" type="submit">Create offering</button></div></form></div>` : ''}<div id="offering-list" class="table-wrap"><div class="skeleton"></div></div></section>
-      ${role() === 'student' ? `<section class="panel" style="margin-top:16px"><div class="panel-header"><h3>Course ID registration</h3></div><div class="panel-body"><p>Use a course ID provided by your school. New academic offerings above use the approval workflow.</p><form id="legacy-course-form"><div class="form-grid">${field('Course ID', 'courseId', { required: true })}</div><div class="form-actions"><button class="btn btn-secondary" type="submit">Register by course ID</button></div></form></div><div id="legacy-course-list" class="table-wrap"></div></section>` : ''}
+      ${role() === 'student' ? `<section class="panel" style="margin-top:16px"><div class="panel-header"><h3>My course registrations</h3><span class="muted">Requests require school approval</span></div><div id="student-course-registration-list" class="table-wrap"><div class="skeleton"></div></div></section>` : ''}
       <div class="dashboard-grid" style="margin-top:16px"><section class="panel"><div class="panel-header"><h3>Sessions and semesters</h3></div><div id="academic-calendar-list" class="table-wrap"></div></section><section class="panel"><div class="panel-header"><h3>Programmes</h3></div><div id="programme-list" class="table-wrap"></div></section></div>
       ${manager ? `<section class="panel" style="margin-top:16px"><div class="panel-header"><h3>Course registrations</h3></div><div id="registration-list" class="table-wrap"></div></section>` : ''}`;
     page('Academic workspace', 'Sessions, programmes and courses', content);
@@ -403,10 +417,9 @@
       SchoolApi.request('/departments'),
       isAdmin() ? SchoolApi.request('/admin/get-all-courses') : Promise.resolve({ courses: [] }),
       isAdmin() ? SchoolApi.request('/admin/get-all-staff') : Promise.resolve({ staff: [] }),
-      canManageRegistrations() ? SchoolApi.request('/academics/registrations') : Promise.resolve({ registrations: [] }),
-      role() === 'student' ? SchoolApi.request('/students/courses') : Promise.resolve({ courses: [] })
+      canManageRegistrations() || role() === 'student' ? SchoolApi.request('/academics/registrations') : Promise.resolve({ registrations: [] })
     ]);
-    const [sessions, semesters, programmes, offerings, faculties, departments, courses, staff, registrations, legacyCourses] = calls;
+    const [sessions, semesters, programmes, offerings, faculties, departments, courses, staff, registrations] = calls;
     state.sessions = sessions.status === 'fulfilled' ? sessions.value.sessions || [] : [];
     state.semesters = semesters.status === 'fulfilled' ? semesters.value.semesters || [] : [];
     state.programmes = programmes.status === 'fulfilled' ? programmes.value.programmes || [] : [];
@@ -415,7 +428,8 @@
     state.departments = departments.status === 'fulfilled' ? departments.value.departments || [] : [];
     state.courses = courses.status === 'fulfilled' ? courses.value.courses || [] : [];
     state.staff = staff.status === 'fulfilled' ? staff.value.staff || [] : [];
-    state.legacyStudentCourses = legacyCourses.status === 'fulfilled' ? legacyCourses.value.courses || [] : [];
+    state.courseRegistrations = registrations.status === 'fulfilled' ? registrations.value.registrations || [] : [];
+    state.studentAdmission = offerings.status === 'fulfilled' ? offerings.value.admission || null : null;
     const err = result => result.status === 'rejected' ? alertBox(result.reason.message, true) : '';
     const calendar = document.getElementById('academic-calendar-list');
     const programmeTarget = document.getElementById('programme-list');
@@ -442,14 +456,32 @@
       return related.length ? related.map(semester => `<tr><td>${h(session.name)} (${h(session.code)})</td><td>${h(semester.name)} (${h(semester.code)})</td><td>${h(new Date(semester.startDate).toLocaleDateString())} - ${h(new Date(semester.endDate).toLocaleDateString())}</td><td>${status(semester.status)}</td></tr>`) : [`<tr><td>${h(session.name)} (${h(session.code)})</td><td colspan="3">No semesters yet</td></tr>`];
     }).join('') || ''}</tbody></table>`;
     programmeTarget.innerHTML = err(programmes) || (state.programmes.length ? `<table><thead><tr><th>Programme</th><th>Code</th><th>Department</th><th>Level</th></tr></thead><tbody>${state.programmes.map(item => `<tr><td>${h(item.name)}</td><td>${h(item.code)}</td><td>${h(item.department?.name || '-')}</td><td>${h(item.level)}</td></tr>`).join('')}</tbody></table>` : emptyTable([], 'No programmes configured.'));
-    offeringTarget.innerHTML = err(offerings) || (state.offerings.length ? `<table><thead><tr><th>Course</th><th>Programme</th><th>Session / semester</th><th>Capacity</th><th>Status</th><th>Action</th></tr></thead><tbody>${state.offerings.map(item => `<tr><td>${h(item.course?.courseId || '')} ${h(item.course?.name || '')}</td><td>${h(item.programme?.name || '-')}</td><td>${h(item.academicSession?.code || '-')} / ${h(item.semester?.name || '-')}</td><td>${h(item.capacity)}</td><td>${status(item.status)}</td><td>${role() === 'student' && item.status === 'open' ? `<button class="btn btn-sm btn-primary" data-register-academic-offering="${h(item._id)}">Request registration</button>` : '-'}</td></tr>`).join('')}</tbody></table>` : emptyTable([], 'No course offerings.'));
+    const registrationFor = offeringId => state.courseRegistrations.find(registration =>
+      String(registration.offering?._id || registration.offering) === String(offeringId)
+    );
+    const offeringRows = state.offerings.map(item => {
+      const registration = registrationFor(item._id);
+      let action = '-';
+      if (role() === 'student' && registration) {
+        action = status(registration.status);
+      } else if (role() === 'student' && item.status === 'open') {
+        action = `<button class="btn btn-sm btn-primary" data-register-academic-offering="${h(item._id)}">Request registration</button>`;
+      }
+      return `<tr><td><strong>${h(item.course?.courseId || '')}</strong><br>${h(item.course?.name || 'Course')}</td><td>${h(item.programme?.name || '-')}<br><span class="muted">${h(item.programme?.department?.name || '')}</span></td><td>${h(item.academicSession?.code || '-')} / ${h(item.semester?.name || '-')}</td><td>${h(item.capacity)}</td><td>${status(item.status)}</td><td>${action}</td></tr>`;
+    }).join('');
+    const admissionMessage = role() === 'student'
+      ? `<div class="panel-body"><p>${state.studentAdmission ? `Available for your admitted department: <strong>${h(state.studentAdmission.department?.name || 'Department')}</strong>${state.studentAdmission.faculty?.name ? ` · ${h(state.studentAdmission.faculty.name)}` : ''}.` : 'No accepted admission is linked to this student account. Contact the registrar to confirm your admission record.'}</p></div>`
+      : '';
+    offeringTarget.innerHTML = `${admissionMessage}${err(offerings) || (state.offerings.length ? `<table><thead><tr><th>Course</th><th>Programme / department</th><th>Session / semester</th><th>Capacity</th><th>Availability</th><th>Action</th></tr></thead><tbody>${offeringRows}</tbody></table>` : emptyTable([], role() === 'student' ? 'No open course offerings are available for your admitted department.' : 'No course offerings.'))}`;
     if (canManageRegistrations()) {
       const target = document.getElementById('registration-list');
       target.innerHTML = err(registrations) || (registrations.value.registrations?.length ? `<table><thead><tr><th>Student</th><th>Offering</th><th>Session</th><th>Units</th><th>Status</th><th>Action</th></tr></thead><tbody>${registrations.value.registrations.map(item => `<tr><td>${h(`${item.student?.Firstname || ''} ${item.student?.Lastname || ''}`.trim())}<br>${h(item.student?.studentId || '')}</td><td>${h(item.offering?.course?.name || item.offering?.course || item.offering?._id || '-')}</td><td>${h(item.academicSession?.name || '-')} / ${h(item.semester?.name || '-')}</td><td>${h(item.units)}</td><td>${status(item.status)}</td><td>${item.status === 'pending' ? `<button class="btn btn-sm btn-primary" data-approve-registration="${h(item._id)}">Approve</button>` : '-'}</td></tr>`).join('')}</tbody></table>` : emptyTable([], 'No course registrations.'));
     }
     if (role() === 'student') {
-      const target = document.getElementById('legacy-course-list');
-      if (target) target.innerHTML = legacyCourses.status === 'rejected' ? alertBox(legacyCourses.reason.message, true) : state.legacyStudentCourses.length ? `<table><thead><tr><th>Course</th><th>Course ID</th><th>Action</th></tr></thead><tbody>${state.legacyStudentCourses.map(item => `<tr><td>${h(item.name)}</td><td>${h(item.courseId)}</td><td><button class="btn btn-sm btn-danger" data-unregister-legacy-course="${h(item.courseId)}">Unregister</button></td></tr>`).join('')}</tbody></table>` : emptyTable([], 'No legacy courses registered.');
+      const target = document.getElementById('student-course-registration-list');
+      if (target) target.innerHTML = registrations.status === 'rejected' ? alertBox(registrations.reason.message, true) : state.courseRegistrations.length
+        ? `<table><thead><tr><th>Course</th><th>Programme</th><th>Session / semester</th><th>Status</th></tr></thead><tbody>${state.courseRegistrations.map(item => `<tr><td>${h(item.offering?.course?.name || '-')}</td><td>${h(item.offering?.programme?.name || '-')}</td><td>${h(item.academicSession?.code || item.academicSession?.name || '-')} / ${h(item.semester?.name || '-')}</td><td>${status(item.status)}</td></tr>`).join('')}</tbody></table>`
+        : emptyTable([], 'You have not requested any course registrations.');
     }
     if (isAdmin() && (courses.status === 'rejected' || staff.status === 'rejected')) {
       const form = document.getElementById('academic-offering-form');
@@ -505,32 +537,37 @@
     async function renderExams() {
       if (!requireAnyUser()) return;
       const staff = isAcademicStaff();
-      const content = `<div class="welcome-row"><div><div class="eyebrow">Assessment</div><h2>Examinations and results</h2><p>Students can only access published exams and published results.</p></div><button class="btn btn-outline" data-refresh-exams>Refresh</button></div>
+      const content = `<div class="welcome-row"><div><div class="eyebrow">Assessment</div><h2>Examinations and results</h2><p>Exam access follows approved course registration. Attempts are limited to the published schedule.</p></div><button class="btn btn-outline" data-refresh-exams>Refresh</button></div>
         ${staff ? `<section class="panel"><div class="panel-header"><h3>Create examination</h3></div><div class="panel-body"><form id="exam-create-form"><div class="form-grid">${selectField('Course offering', 'offering', optionRows(state.offerings, '_id', item => `${item.course?.name || 'Course'} — ${item.academicSession?.name || ''}`), true)}${field('Title', 'title', { required: true })}${field('Start', 'startsAt', { type: 'datetime-local', required: true })}${field('End', 'endsAt', { type: 'datetime-local', required: true })}${field('Duration (minutes)', 'durationMinutes', { type: 'number', min: 1, required: true })}${field('Maximum score', 'maxScore', { type: 'number', min: 1, required: true })}${selectField('Status', 'status', ['draft','published','closed'].map(value => ({ value, label: value })), true)}${field('Instructions', 'instructions', { textarea: true, full: true })}</div><div class="form-actions"><button class="btn btn-primary" type="submit">Create exam</button></div></form></div></section>
         <section class="panel" style="margin-top:16px"><div class="panel-header"><h3>Exam attempts</h3></div><div id="exam-attempt-list" class="table-wrap"><div class="skeleton"></div></div></section>
         <section class="panel" style="margin-top:16px"><div class="panel-header"><h3>Publish a result</h3></div><div class="panel-body"><p>Select a submitted attempt above to fill its exam and student identifiers, or enter them manually.</p><form id="exam-result-form"><div class="form-grid">${field('Exam ID', 'exam', { required: true })}${field('Attempt ID', 'attempt', { required: true })}${field('Student ID', 'student', { required: true })}${field('Score', 'score', { type: 'number', min: 0, required: true })}</div><div class="form-actions"><button class="btn btn-primary" type="submit">Publish result</button></div></form></div></section>` : ''}
         <div class="dashboard-grid" style="margin-top:16px"><section class="panel"><div class="panel-header"><h3>Examinations</h3></div><div id="exam-list" class="table-wrap"><div class="skeleton"></div></div></section><section class="panel"><div class="panel-header"><h3>Published results</h3></div><div id="result-list" class="table-wrap"><div class="skeleton"></div></div></section></div>`;
-      const legacyRegistration = role() === 'student' ? `<section class="panel" style="margin-top:16px"><div class="panel-header"><h3>Course-based exam registrations</h3></div><div class="panel-body"><form id="legacy-exam-register-form"><div class="field full"><label for="legacy-exam-courses">Choose registered courses</label><select id="legacy-exam-courses" name="courseIds" multiple required></select></div><div class="form-actions"><button class="btn btn-secondary" type="submit">Register for exams</button></div></form><form id="legacy-exam-clear-form"><div class="field full"><label for="legacy-exams-to-clear">Remove legacy exam registrations</label><select id="legacy-exams-to-clear" name="courseIds" multiple required></select></div><div class="form-actions"><button class="btn btn-outline" type="submit">Clear selected registrations</button></div></form></div></section>` : '';
-      page('Examinations', 'Schedules and results', `${content}${legacyRegistration}`);
+      page('Examinations', 'Schedules and results', content);
       await loadExams();
     }
 
     async function loadExams() {
-      const [exams, results, offerings, legacyCourses, legacyExams, attempts] = await Promise.allSettled([
+      const [exams, results, offerings, attempts] = await Promise.allSettled([
         SchoolApi.request('/exams'),
         SchoolApi.request('/exams/results/published'),
         isAcademicStaff() ? SchoolApi.request('/academics/offerings') : Promise.resolve({ offerings: [] }),
-        role() === 'student' ? SchoolApi.request('/students/courses') : Promise.resolve({ courses: [] }),
-        role() === 'student' ? SchoolApi.request('/students/exams') : Promise.resolve({ exams: [] }),
         isAcademicStaff() ? SchoolApi.request(`/exams/attempts?page=${state.examAttemptsPage}&limit=50`) : Promise.resolve({ attempts: [] })
       ]);
       state.offerings = offerings.status === 'fulfilled' ? offerings.value.offerings || [] : [];
-      state.legacyStudentCourses = legacyCourses.status === 'fulfilled' ? legacyCourses.value.courses || [] : [];
-      state.legacyStudentExams = legacyExams.status === 'fulfilled' ? legacyExams.value.exams || [] : [];
       const examTarget = document.getElementById('exam-list');
       const resultTarget = document.getElementById('result-list');
       const attemptTarget = document.getElementById('exam-attempt-list');
-      if (examTarget) examTarget.innerHTML = exams.status === 'rejected' ? alertBox(exams.reason.message, true) : exams.value.exams?.length ? `<table><thead><tr><th>Exam</th><th>Course</th><th>Schedule</th><th>Score</th><th>Status</th><th>Action</th></tr></thead><tbody>${exams.value.exams.map(item => `<tr><td>${h(item.title)}</td><td>${h(item.offering?.course?.name || '-')}</td><td>${h(item.startsAt ? new Date(item.startsAt).toLocaleString() : '-')} - ${h(item.endsAt ? new Date(item.endsAt).toLocaleString() : '-')}</td><td>${h(item.maxScore)}</td><td>${status(item.status)}</td><td>${role() === 'student' && item.status === 'published' ? `<button class="btn btn-sm btn-primary" data-start-exam="${h(item._id)}">Start</button>` : '-'}</td></tr>`).join('')}</tbody></table>` : emptyTable([], 'No exams available.');
+      if (examTarget) examTarget.innerHTML = exams.status === 'rejected' ? alertBox(exams.reason.message, true) : exams.value.exams?.length ? `<table><thead><tr><th>Exam</th><th>Course</th><th>Schedule</th><th>Score</th><th>Status</th><th>Action</th></tr></thead><tbody>${exams.value.exams.map(item => {
+        const start = new Date(item.startsAt).getTime();
+        const end = new Date(item.endsAt).getTime();
+        const now = Date.now();
+        const action = role() !== 'student' ? '-' : now < start
+          ? `<span class="muted">Opens ${h(new Date(item.startsAt).toLocaleString())}</span>`
+          : now > end
+            ? `<span class="muted">Window closed</span>`
+            : `<button class="btn btn-sm btn-primary" data-start-exam="${h(item._id)}">Start / continue</button>`;
+        return `<tr><td>${h(item.title)}</td><td>${h(item.offering?.course?.name || '-')}</td><td>${h(item.startsAt ? new Date(item.startsAt).toLocaleString() : '-')} - ${h(item.endsAt ? new Date(item.endsAt).toLocaleString() : '-')}</td><td>${h(item.maxScore)}</td><td>${status(item.status)}</td><td>${action}</td></tr>`;
+      }).join('')}</tbody></table>` : emptyTable([], role() === 'student' ? 'No published exams for your approved course registrations.' : 'No exams available.');
       if (resultTarget) resultTarget.innerHTML = results.status === 'rejected' ? alertBox(results.reason.message, true) : results.value.results?.length ? `<table><thead><tr><th>Exam</th><th>Student</th><th>Score</th><th>Published</th></tr></thead><tbody>${results.value.results.map(item => `<tr><td>${h(item.exam?.title || '-')}</td><td>${h(`${item.student?.Firstname || ''} ${item.student?.Lastname || ''}`.trim())}</td><td>${h(item.score)}</td><td>${h(item.publishedAt ? new Date(item.publishedAt).toLocaleDateString() : '-')}</td></tr>`).join('')}</tbody></table>` : emptyTable([], 'No published results.');
       if (attemptTarget) {
         state.examAttempts = attempts.status === 'fulfilled' ? attempts.value.attempts || [] : [];
@@ -541,17 +578,27 @@
       }
       const select = document.querySelector('#exam-create-form [name="offering"]');
       if (select) select.innerHTML = `<option value="">Choose course offering</option>${optionRows(state.offerings, '_id', item => `${item.course?.name || 'Course'} — ${item.academicSession?.name || ''}`).map(item => `<option value="${h(item.value)}">${h(item.label)}</option>`).join('')}`;
-      const legacyCoursesSelect = document.getElementById('legacy-exam-courses');
-      if (legacyCoursesSelect) legacyCoursesSelect.innerHTML = legacyCourses.status === 'rejected' ? '' : state.legacyStudentCourses.map(item => `<option value="${h(item.courseId)}">${h(item.courseId)} — ${h(item.name)}</option>`).join('');
-      const legacyExamsSelect = document.getElementById('legacy-exams-to-clear');
-      if (legacyExamsSelect) legacyExamsSelect.innerHTML = legacyExams.status === 'rejected' ? '' : state.legacyStudentExams.map(item => `<option value="${h(item.courseId)}">${h(item.courseId)} — ${h(item.name)}</option>`).join('');
     }
 
     async function renderPayments() {
       if (!isSignedIn([...adminRoles, 'finance', 'student']) || !hasTenant()) return;
       const canCreate = ['admin', 'superadmin', 'finance'].includes(role());
-      const content = `<div class="welcome-row"><div><div class="eyebrow">Finance</div><h2>Invoices and payments</h2><p>Invoice amounts are submitted in minor currency units (for NGN, kobo).</p></div><button class="btn btn-outline" data-refresh-invoices>Refresh</button></div>
-        ${canCreate ? `<section class="panel"><div class="panel-header"><h3>Create invoice</h3></div><div class="panel-body"><form id="invoice-create-form"><div class="form-grid">${field('Student record ID (optional)', 'student')}${field('Description', 'description', { required: true })}${field('Amount in minor units', 'amountMinor', { type: 'number', min: 1, required: true })}${selectField('Currency', 'currency', ['NGN','USD','GBP','EUR'].map(value => ({ value, label: value })))}${field('Due date (optional)', 'dueAt', { type: 'date' })}</div><div class="form-actions"><button class="btn btn-primary" type="submit">Issue invoice</button></div></form></div></section>` : ''}
+      let students = [];
+      let studentLoadError = null;
+      if (canCreate) {
+        try {
+          const data = await SchoolApi.request('/admin/get-all-students');
+          students = data.students || [];
+        } catch (error) {
+          studentLoadError = error.message;
+        }
+      }
+      const studentOptions = students.map(student => ({
+        value: student._id,
+        label: `${student.Firstname || ''} ${student.Lastname || ''} · ${student.studentId || student.email}`.trim()
+      }));
+      const content = `<div class="welcome-row"><div><div class="eyebrow">Finance</div><h2>Invoices and payments</h2><p>Issued student invoices can be paid online. NGN amounts use kobo; payment status is confirmed by the school’s payment provider.</p></div><button class="btn btn-outline" data-refresh-invoices>Refresh</button></div>
+        ${canCreate ? `<section class="panel"><div class="panel-header"><h3>Issue a student fee invoice</h3></div><div class="panel-body">${studentLoadError ? alertBox(studentLoadError, true) : ''}<form id="invoice-create-form"><div class="form-grid">${selectField('Student', 'student', studentOptions, true)}${field('Fee description', 'description', { required: true })}${field('Amount in minor units (kobo/cents)', 'amountMinor', { type: 'number', min: 1, required: true })}<div class="field"><label for="invoice-currency">Currency</label><select id="invoice-currency" name="currency" required><option value="NGN" selected>NGN</option><option value="USD">USD</option><option value="GBP">GBP</option><option value="EUR">EUR</option></select></div>${field('Due date (optional)', 'dueAt', { type: 'date' })}</div><div class="form-actions"><button class="btn btn-primary" type="submit" ${studentLoadError || !students.length ? 'disabled' : ''}>Issue invoice</button></div></form></div></section>` : ''}
         <section class="panel" style="margin-top:16px"><div class="panel-header"><h3>Invoice history</h3></div><div id="invoice-list" class="table-wrap"><div class="skeleton"></div></div></section>`;
       page('Finance', 'Invoices and payments', content);
       await loadInvoices();
@@ -562,7 +609,11 @@
       try {
         const data = await SchoolApi.request('/payments/invoices');
         const invoices = data.invoices || [];
-        target.innerHTML = invoices.length ? `<table><thead><tr><th>Invoice</th><th>Description</th><th>Amount</th><th>Due</th><th>Status</th><th>Action</th></tr></thead><tbody>${invoices.map(item => `<tr><td>${h(item.invoiceNumber)}</td><td>${h(item.description)}</td><td>${h((Number(item.amountMinor) / 100).toFixed(2))} ${h(item.currency)}</td><td>${h(item.dueAt ? new Date(item.dueAt).toLocaleDateString() : '-')}</td><td>${status(item.status)}</td><td>${['issued','partially_paid','overdue'].includes(item.status) ? `<button class="btn btn-sm btn-primary" data-initialize-invoice="${h(item._id)}">Pay</button>` : ''} <button class="btn btn-sm btn-outline" data-receipt="${h(item._id)}">Receipt</button></td></tr>`).join('')}</tbody></table>` : emptyTable([], 'No invoices found.');
+        target.innerHTML = invoices.length ? `<table><thead><tr><th>Invoice</th><th>Description</th><th>Total</th><th>Paid</th><th>Balance</th><th>Due</th><th>Status</th><th>Action</th></tr></thead><tbody>${invoices.map(item => {
+          const amount = (value) => `${h(item.currency)} ${(Number(value || 0) / 100).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+          const balance = Number(item.balanceMinor ?? item.amountMinor);
+          return `<tr><td>${h(item.invoiceNumber)}</td><td>${h(item.description)}</td><td>${amount(item.amountMinor)}</td><td>${amount(item.paidMinor)}</td><td><strong>${amount(balance)}</strong></td><td>${h(item.dueAt ? new Date(item.dueAt).toLocaleDateString() : '-')}</td><td>${status(item.status)}</td><td>${balance > 0 && ['issued','partially_paid','overdue'].includes(item.status) ? `<button class="btn btn-sm btn-primary" data-initialize-invoice="${h(item._id)}">Pay balance</button>` : ''} <button class="btn btn-sm btn-outline" data-receipt="${h(item._id)}">Receipt</button></td></tr>`;
+        }).join('')}</tbody></table>` : emptyTable([], 'No invoices found. Your school administrator or finance office must issue a student-specific invoice before payment is available.');
       } catch (error) {
         target.innerHTML = alertBox(error.message, true);
       }
@@ -697,7 +748,7 @@
       try {
         const data = await SchoolApi.request(`/tenants/platform/${encodeURIComponent(tenantId)}/memberships`);
         const rows = data.memberships || [];
-        openFormModal('School memberships', 'membership-view', `<div class="table-wrap">${rows.length ? `<table><thead><tr><th>User</th><th>Email</th><th>Role</th><th>Model</th><th>Status</th></tr></thead><tbody>${rows.map(item => `<tr><td>${h(item.user?.name || `${item.user?.firstName || ''} ${item.user?.lastName || ''}`.trim() || '-')}</td><td>${h(item.user?.email || '-')}</td><td>${h(item.role)}</td><td>${h(item.userModel)}</td><td>${status(item.status || 'active')}</td></tr>`).join('')}</tbody></table>` : emptyTable([], 'No memberships found.')}</div>`, {});
+        openFormModal('School memberships', 'membership-view', `<div class="table-wrap">${rows.length ? `<table><thead><tr><th>User</th><th>Email</th><th>Role</th><th>Model</th><th>Status</th></tr></thead><tbody>${rows.map(item => `<tr><td>${h(item.user?.name || `${item.user?.firstName || ''} ${item.user?.lastName || ''}`.trim() || '-')}</td><td>${h(item.user?.email || '-')}</td><td>${h(item.role)}</td><td>${h(item.userModel)}</td><td>${h(item.status || 'active')}</td></tr>`).join('')}</tbody></table>` : emptyTable([], 'No memberships found.')}</div>`, {}, null);
         document.querySelector('#membership-view .modal-footer')?.remove();
       } catch (error) {
         SchoolApp.toast(error.message, 'error');
@@ -992,26 +1043,12 @@
         }
         return;
       }
-      const unregisterLegacyCourse = event.target.closest('[data-unregister-legacy-course]');
-      if (unregisterLegacyCourse) {
-        try {
-          await SchoolApi.request('/students/courses/unregister', {
-            method: 'DELETE',
-            body: JSON.stringify({ courseId: unregisterLegacyCourse.dataset.unregisterLegacyCourse })
-          });
-          SchoolApp.toast('Course registration removed');
-          await loadAcademics();
-        } catch (error) {
-          SchoolApp.toast(error.message, 'error');
-        }
-        return;
-      }
       const viewExamAttempt = event.target.closest('[data-view-exam-attempt]');
       if (viewExamAttempt) {
         try {
           const data = await SchoolApi.request(`/exams/attempts/${encodeURIComponent(viewExamAttempt.dataset.viewExamAttempt)}`);
           const answers = JSON.stringify(data.attempt.answers || {}, null, 2);
-          openFormModal('Submitted exam answers', 'exam-attempt-answers', `<p><strong>${h(data.attempt.exam?.title || 'Exam')}</strong> · ${h(`${data.attempt.student?.Firstname || ''} ${data.attempt.student?.Lastname || ''}`.trim())}</p><pre class="code-block">${h(answers)}</pre>`, {});
+          openFormModal('Submitted exam answers', 'exam-attempt-answers', `<p><strong>${h(data.attempt.exam?.title || 'Exam')}</strong> · ${h(`${data.attempt.student?.Firstname || ''} ${data.attempt.student?.Lastname || ''}`.trim())}</p><pre class="code-block">${h(answers)}</pre>`, {}, null);
           document.querySelector('#exam-attempt-answers')?.closest('.modal')?.querySelector('.modal-footer')?.remove();
         } catch (error) {
           SchoolApp.toast(error.message, 'error');
@@ -1077,7 +1114,7 @@
         try {
           const data = await SchoolApi.request(`/visits/${encodeURIComponent(viewVisit.dataset.viewVisit)}`);
           const item = data.data;
-          openFormModal('Visit request details', 'visit-details', `<div class="panel-body"><p><strong>${h(item.firstName)} ${h(item.lastName)}</strong> · ${h(item.email)} · ${h(item.phone)}</p><p>${h(item.visitDate ? new Date(item.visitDate).toLocaleDateString() : '-')} · ${h(item.visitTime)} · ${h(item.visitType)}</p><p>Group size: ${h(item.groupSize)} · Status: ${h(item.status)}</p><p>Interests: ${h((item.interests || []).join(', ') || 'None selected')}</p><p>${h(item.message || 'No message')}</p><p>Administrative notes: ${h(item.adminNotes || 'None')}</p></div>`, {});
+          openFormModal('Visit request details', 'visit-details', `<div class="panel-body"><p><strong>${h(item.firstName)} ${h(item.lastName)}</strong> · ${h(item.email)} · ${h(item.phone)}</p><p>${h(item.visitDate ? new Date(item.visitDate).toLocaleDateString() : '-')} · ${h(item.visitTime)} · ${h(item.visitType)}</p><p>Group size: ${h(item.groupSize)} · Status: ${h(item.status)}</p><p>Interests: ${h((item.interests || []).join(', ') || 'None selected')}</p><p>${h(item.message || 'No message')}</p><p>Administrative notes: ${h(item.adminNotes || 'None')}</p></div>`, {}, null);
           document.querySelector('#visit-details .modal-footer')?.remove();
         } catch (error) {
           SchoolApp.toast(error.message, 'error');
@@ -1086,7 +1123,10 @@
       }
       const pay = event.target.closest('[data-initialize-invoice]');
       if (pay) {
-        openFormModal('Choose payment provider', 'invoice-payment-form', `<div class="form-grid">${selectField('Provider', 'provider', [{ value: 'paystack', label: 'Paystack' }, { value: 'flutterwave', label: 'Flutterwave' }], true)}${field('Payer email', 'email', { type: 'email', value: localStorage.getItem('userEmail') || '', required: true })}</div>`, { invoiceId: pay.dataset.initializeInvoice });
+        const payerEmail = role() === 'student'
+          ? '<p class="muted">Checkout will use the email address on your student account.</p>'
+          : field('Payer email', 'email', { type: 'email', value: localStorage.getItem('userEmail') || '', required: true });
+        openFormModal('Choose payment provider', 'invoice-payment-form', `<div class="form-grid">${selectField('Provider', 'provider', [{ value: 'paystack', label: 'Paystack' }, { value: 'flutterwave', label: 'Flutterwave' }], true)}${payerEmail}</div>`, { invoiceId: pay.dataset.initializeInvoice }, 'Continue to payment');
         return;
       }
       const tenantSubscription = event.target.closest('[data-tenant-subscription]');
@@ -1098,7 +1138,7 @@
         try {
           const data = await SchoolApi.request(`/admin/applications/${encodeURIComponent(appDetails.dataset.applicationDetails)}`);
           const item = data.application;
-          openFormModal('Application details', 'application-details', `<div class="panel-body"><p><strong>${h(item.firstName)} ${h(item.lastName)}</strong> · ${h(item.email)}</p><p>${h(item.phone)} · ${h(item.highSchool || '')}</p><p>Faculty: ${h(item.facultyName || item.facultyId?.name || '-')}</p><p>Department: ${h(item.departmentName || item.departmentId?.name || '-')}</p><p>Course: ${h(item.course)}</p><p>Status: ${h(item.status)} ${item.remarks ? `· ${h(item.remarks)}` : ''}</p><p>Essay: ${h(item.essay || 'No statement provided')}</p></div>`, {});
+          openFormModal('Application details', 'application-details', `<div class="panel-body"><p><strong>${h(item.firstName)} ${h(item.lastName)}</strong> · ${h(item.email)}</p><p>${h(item.phone)} · ${h(item.highSchool || '')}</p><p>Faculty: ${h(item.facultyName || item.facultyId?.name || '-')}</p><p>Department: ${h(item.departmentName || item.departmentId?.name || '-')}</p><p>Course: ${h(item.course)}</p><p>Status: ${h(item.status)} ${item.remarks ? `· ${h(item.remarks)}` : ''}</p><p>Essay: ${h(item.essay || 'No statement provided')}</p></div>`, {}, null);
           document.querySelector('#application-details .modal-footer')?.remove();
         } catch (error) {
           SchoolApp.toast(error.message, 'error');
@@ -1151,7 +1191,6 @@
       const id = form.id;
       const known = [
         'student-register-form','contact-form','visit-form','support-form','student-profile-form','staff-password-form','generic-file-form',
-        'legacy-course-form','legacy-exam-register-form','legacy-exam-clear-form',
         'application-email-lookup',
         'school-settings-form','faculty-create-form','department-create-form','course-create-form',
         'academic-session-form','semester-form','programme-form','academic-offering-form',
@@ -1169,21 +1208,6 @@
           const result = await SchoolApi.request(`/applications/email/${encodeURIComponent(data.email)}`);
           const application = result.application;
           document.getElementById('application-lookup-result').innerHTML = `<div class="panel-body"><strong>${h(`${application.firstName || ''} ${application.lastName || ''}`.trim())}</strong> · ${h(application.email)} · ${status(application.status)}<p>Application ID: ${h(application._id)}</p></div>`;
-      } else if (id === 'legacy-course-form') {
-          await SchoolApi.request('/students/courses/register', { method: 'POST', body: JSON.stringify({ courseId: data.courseId }) });
-          SchoolApp.toast('Course registered');
-          form.reset();
-          await loadAcademics();
-      } else if (id === 'legacy-exam-register-form') {
-          const courseIds = new FormData(form).getAll('courseIds');
-          await SchoolApi.request('/students/exams/register', { method: 'POST', body: JSON.stringify({ courseIds }) });
-          SchoolApp.toast('Exam registration submitted');
-          await loadExams();
-      } else if (id === 'legacy-exam-clear-form') {
-          const courseIds = new FormData(form).getAll('courseIds');
-          await SchoolApi.request('/students/exams/clear', { method: 'DELETE', body: JSON.stringify({ courseIds }) });
-          SchoolApp.toast('Selected exam registrations cleared');
-          await loadExams();
         } else if (id === 'student-register-form') {
           if (data.password !== data.confirmpassword) throw new Error('Passwords do not match');
           data.age = Number(data.age);
@@ -1371,14 +1395,15 @@
           await loadLms();
         } else if (id === 'invoice-payment-form') {
           const context = JSON.parse(form.closest('.modal-backdrop').dataset.context || '{}');
+          const paymentRequest = {
+            invoiceId: context.invoiceId,
+            provider: data.provider,
+            callbackUrl: `${location.origin}${location.pathname}${location.search}#/payments`
+          };
+          if (data.email) paymentRequest.email = data.email;
           const payment = await SchoolApi.request('/payments/initialize', {
             method: 'POST',
-            body: JSON.stringify({
-              invoiceId: context.invoiceId,
-              provider: data.provider,
-              email: data.email,
-              callbackUrl: `${location.origin}${location.pathname}${location.search}#/payments`
-            })
+            body: JSON.stringify(paymentRequest)
           });
           if (!payment.checkoutUrl) throw new Error('Payment provider did not return a checkout URL');
           location.assign(payment.checkoutUrl);

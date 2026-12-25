@@ -27,7 +27,77 @@ test('login page exposes role selection', async ({ page }) => {
   await expect(page.getByRole('button', { name: /Staff/i })).toBeVisible();
 });
 
-test('student academic and exam registrations send backend payloads', async ({ page }) => {
+test('school administrator dashboard shows real operations metrics', async ({ page }) => {
+  await page.addInitScript(() => {
+    localStorage.setItem('userRole', 'admin');
+    localStorage.setItem('token', 'admin-test-token');
+    localStorage.setItem('tenantSlug', 'greenfield');
+  });
+  await page.route('https://school-management-api-zeta-two.vercel.app/api/**', async route => {
+    const path = new URL(route.request().url()).pathname.replace('/api', '');
+    const data = path === '/tenants/greenfield'
+      ? { tenant: { name: 'Greenfield College', settings: {} } }
+      : path === '/admin/dashboard/overview'
+        ? {
+            totalStudents: 120,
+            activeCourses: 24,
+            staffMembers: 18,
+            pendingApplications: 6,
+            totalApplications: 40,
+            recentApplications: [],
+            pendingCourseRegistrations: 3,
+            openInvoices: 9,
+            upcomingExams: 2
+          }
+        : {};
+    await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(data) });
+  });
+
+  await page.goto('/?school=greenfield#/admin');
+  await expect(page.getByText('Course requests to review')).toBeVisible();
+  await expect(page.getByText('Upcoming examinations')).toBeVisible();
+  await expect(page.locator('.metric-card').filter({ hasText: 'Course requests to review' })).toContainText('3');
+  await expect(page.locator('.metric-card').filter({ hasText: 'Open fee invoices' })).toContainText('9');
+});
+
+test('superadmin can search and filter school tenants', async ({ page }) => {
+  await page.addInitScript(() => {
+    localStorage.setItem('userRole', 'superadmin');
+    localStorage.setItem('token', 'platform-test-token');
+  });
+  await page.route('https://school-management-api-zeta-two.vercel.app/api/**', async route => {
+    const path = new URL(route.request().url()).pathname.replace('/api', '');
+    const data = path === '/tenants/platform'
+      ? {
+          tenants: [
+            { _id: 'school1', name: 'Greenfield College', slug: 'greenfield', status: 'active', contactEmail: 'office@greenfield.test' },
+            { _id: 'school2', name: 'Lakeside Institute', slug: 'lakeside', status: 'pending', contactEmail: 'office@lakeside.test' }
+          ]
+        }
+      : path === '/tenants/platform/stats'
+        ? {
+            schools: { active: 1, pending: 1 },
+            plans: {},
+            totals: { students: 10, staff: 2, admins: 2 },
+            pending: [],
+            endingTrials: [],
+            revenue: []
+          }
+        : {};
+    await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(data) });
+  });
+
+  await page.goto('/#/platform');
+  await expect(page.getByText('Greenfield College')).toBeVisible();
+  await expect(page.getByText('Lakeside Institute')).toBeVisible();
+  await page.getByLabel('Filter schools by status').selectOption('pending');
+  await expect(page.getByText('Lakeside Institute')).toBeVisible();
+  await expect(page.getByText('Greenfield College')).toHaveCount(0);
+  await page.getByLabel('Search schools').fill('unknown-school');
+  await expect(page.getByText('No schools match these filters.')).toBeVisible();
+});
+
+test('student can request eligible courses, submit an exam, and pay an invoice', async ({ page }) => {
   await page.addInitScript(() => {
     localStorage.setItem('userRole', 'student');
     localStorage.setItem('token', 'test-token');
@@ -35,8 +105,35 @@ test('student academic and exam registrations send backend payloads', async ({ p
   });
 
   const requests = [];
-  let registeredCourses = [];
-  let examRegistrations = [];
+  let registrations = [];
+  const offering = {
+    _id: 'offering1',
+    status: 'open',
+    capacity: 60,
+    course: { courseId: 'CS101', name: 'Introduction to Computing' },
+    programme: { name: 'Computer Science', department: { name: 'Computing' } },
+    academicSession: { name: '2026/2027', code: '2026' },
+    semester: { name: 'First', code: '1' }
+  };
+  const exam = {
+    _id: 'exam1',
+    title: 'Midterm',
+    status: 'published',
+    maxScore: 100,
+    startsAt: new Date(Date.now() - 60_000).toISOString(),
+    endsAt: new Date(Date.now() + 3_600_000).toISOString(),
+    offering: { course: { name: 'Introduction to Computing' } }
+  };
+  const invoice = {
+    _id: 'invoice1',
+    invoiceNumber: 'INV-1',
+    description: 'Tuition',
+    currency: 'NGN',
+    amountMinor: 150000,
+    paidMinor: 50000,
+    balanceMinor: 100000,
+    status: 'partially_paid'
+  };
   await page.route('https://school-management-api-zeta-two.vercel.app/api/**', async route => {
     const request = route.request();
     const url = new URL(request.url());
@@ -45,52 +142,64 @@ test('student academic and exam registrations send backend payloads', async ({ p
 
     if (path === '/tenants/greenfield') {
       data = { tenant: { name: 'Greenfield College', settings: {} } };
+    } else if (path === '/students/profile') {
+      data = {
+        profile: { Firstname: 'Jane', Lastname: 'Doe', studentId: 'GC-2026-001' },
+        admission: {
+          departmentId: { name: 'Computing' },
+          facultyId: { name: 'Science' },
+          course: 'BSc Computer Science'
+        }
+      };
+    } else if (path === '/students/grades') {
+      data = { grades: [] };
+    } else if (path === '/students/recent-activity') {
+      data = { recentActivity: [] };
     } else if (path === '/academics/sessions') {
       data = { sessions: [] };
     } else if (path === '/academics/semesters') {
       data = { semesters: [] };
     } else if (path === '/academics/programmes') {
-      data = { programmes: [] };
+      data = { programmes: [{ _id: 'programme1', name: 'Computer Science', code: 'CSC', department: { name: 'Computing' } }] };
     } else if (path === '/academics/offerings') {
-      data = { offerings: [] };
+      data = { admission: { faculty: { name: 'Science' }, department: { name: 'Computing' } }, offerings: [offering] };
     } else if (path === '/faculties') {
       data = [];
     } else if (path === '/departments') {
       data = { departments: [] };
-    } else if (path === '/students/courses') {
-      data = { courses: registeredCourses };
-    } else if (path === '/students/courses/register') {
+    } else if (path === '/academics/registrations' && request.method() === 'GET') {
+      data = { registrations };
+    } else if (path === '/academics/registrations' && request.method() === 'POST') {
       const body = request.postDataJSON();
       requests.push({ method: request.method(), path, body });
-      registeredCourses = [{ courseId: body.courseId, name: 'Introduction to Computing' }];
-      data = { message: 'Course registered' };
-    } else if (path === '/students/courses/unregister') {
-      const body = request.postDataJSON();
-      requests.push({ method: request.method(), path, body });
-      registeredCourses = [];
-      data = { message: 'Course unregistered' };
+      registrations = [{
+        _id: 'registration1',
+        offering: {
+          _id: offering._id,
+          course: offering.course,
+          programme: offering.programme
+        },
+        academicSession: offering.academicSession,
+        semester: offering.semester,
+        status: 'pending',
+        units: 3
+      }];
+      data = { registration: registrations[0] };
     } else if (path === '/exams') {
-      data = { exams: [{ _id: 'exam1', title: 'Midterm', status: 'published', maxScore: 100 }] };
+      data = { exams: [exam] };
     } else if (path === '/exams/results/published') {
       data = { results: [] };
     } else if (path === '/exams/exam1/attempts') {
       requests.push({ method: request.method(), path, body: request.postDataJSON() });
-      data = { attempt: { _id: 'attempt1' }, durationMinutes: 60 };
+      data = { attempt: { _id: 'attempt1' }, durationMinutes: 60, expiresAt: new Date(Date.now() + 3_600_000).toISOString() };
     } else if (path === '/exams/attempts/attempt1/submit') {
       requests.push({ method: request.method(), path, body: request.postDataJSON() });
       data = { message: 'Attempt submitted' };
-    } else if (path === '/students/exams') {
-      data = { exams: examRegistrations };
-    } else if (path === '/students/exams/register') {
-      const body = request.postDataJSON();
-      requests.push({ method: request.method(), path, body });
-      examRegistrations = body.courseIds.map(courseId => ({ courseId, name: 'Introduction to Computing' }));
-      data = { message: 'Exam registration submitted' };
-    } else if (path === '/students/exams/clear') {
-      const body = request.postDataJSON();
-      requests.push({ method: request.method(), path, body });
-      examRegistrations = [];
-      data = { message: 'Exam registrations cleared' };
+    } else if (path === '/payments/invoices') {
+      data = { invoices: [invoice] };
+    } else if (path === '/payments/initialize') {
+      requests.push({ method: request.method(), path, body: request.postDataJSON() });
+      data = { checkoutUrl: 'https://checkout.example.test/payment' };
     } else if (path === '/students/library') {
       data = { resources: [{ id: 'material1', title: 'Course notes', courseName: 'Introduction to Computing', type: 'application/pdf', fileName: 'notes.pdf', visibility: 'enrolled', available: true, assetId: 'asset1' }] };
     } else if (path === '/files/asset1/download') {
@@ -105,38 +214,67 @@ test('student academic and exam registrations send backend payloads', async ({ p
     contentType: 'text/html',
     body: '<h1>Download ready</h1>'
   }));
+  await page.route('https://checkout.example.test/payment', route => route.fulfill({
+    status: 200,
+    contentType: 'text/html',
+    body: '<h1>Checkout ready</h1>'
+  }));
+
+  await page.goto('/?school=greenfield#/student');
+  await expect(page.getByRole('heading', { name: 'Welcome, Jane Doe.' })).toBeVisible();
+  await expect(page.getByText('Computing · Science')).toBeVisible();
+  await expect(page.getByText(/NGN 1,000\.00 outstanding across 1 invoice/)).toBeVisible();
 
   await page.goto('/?school=greenfield#/academics');
-  await page.locator('#legacy-course-form [name="courseId"]').fill('CS101');
-  await page.getByRole('button', { name: 'Register by course ID' }).click();
+  await expect(page.getByText('Available for your admitted department:')).toBeVisible();
   await expect(page.getByText('Introduction to Computing')).toBeVisible();
+  await page.getByRole('button', { name: 'Request registration' }).click();
+  await expect(page.locator('#student-course-registration-list')).toContainText('pending');
 
   await page.goto('/?school=greenfield#/exams');
-  await page.getByRole('button', { name: 'Start' }).click();
+  await page.getByRole('button', { name: 'Start / continue' }).click();
+  await expect(page.locator('#exam-countdown')).toContainText(/\d+:\d{2}/);
   await page.locator('#exam-submit-form [name="answers"]').fill('{"q1":"a"}');
   await page.getByRole('button', { name: 'Submit attempt' }).click();
   await expect(page.locator('#exam-submit-form')).toHaveCount(0);
-  await page.locator('#legacy-exam-courses').selectOption('CS101');
-  await page.getByRole('button', { name: 'Register for exams' }).click();
-  await expect(page.locator('#legacy-exams-to-clear option')).toHaveCount(1);
-  await page.locator('#legacy-exams-to-clear').selectOption('CS101');
-  await page.getByRole('button', { name: 'Clear selected registrations' }).click();
-  await page.goto('/?school=greenfield#/academics');
-  await page.locator('[data-unregister-legacy-course="CS101"]').click();
+
+  await page.goto('/?school=greenfield#/payments');
+  await expect(page.getByText('NGN 1,000.00')).toBeVisible();
+  await page.getByRole('button', { name: 'Pay balance' }).click();
+  await expect(page.locator('#invoice-payment-form [name="email"]')).toHaveCount(0);
+  await page.locator('#invoice-payment-form [name="provider"]').selectOption('paystack');
+  await page.getByRole('button', { name: 'Continue to payment' }).click();
+  await expect(page.getByRole('heading', { name: 'Checkout ready' })).toBeVisible();
+
   await page.goto('/?school=greenfield#/library');
   await expect(page.getByText('Course notes')).toBeVisible();
   await page.getByRole('button', { name: 'Download' }).click();
   await expect(page.getByRole('heading', { name: 'Download ready' })).toBeVisible();
 
-  expect(requests).toEqual([
-    { method: 'POST', path: '/students/courses/register', body: { courseId: 'CS101' } },
-    { method: 'POST', path: '/exams/exam1/attempts', body: {} },
-    { method: 'POST', path: '/exams/attempts/attempt1/submit', body: { answers: { q1: 'a' } } },
-    { method: 'POST', path: '/students/exams/register', body: { courseIds: ['CS101'] } },
-    { method: 'DELETE', path: '/students/exams/clear', body: { courseIds: ['CS101'] } },
-    { method: 'DELETE', path: '/students/courses/unregister', body: { courseId: 'CS101' } },
-    { method: 'GET', path: '/files/asset1/download' }
-  ]);
+  expect(requests.find(request => request.path === '/academics/registrations')).toEqual({
+    method: 'POST',
+    path: '/academics/registrations',
+    body: { offering: 'offering1' }
+  });
+  expect(requests.find(request => request.path === '/exams/exam1/attempts')).toEqual({
+    method: 'POST',
+    path: '/exams/exam1/attempts',
+    body: {}
+  });
+  expect(requests.find(request => request.path === '/exams/attempts/attempt1/submit')).toEqual({
+    method: 'POST',
+    path: '/exams/attempts/attempt1/submit',
+    body: { answers: { q1: 'a' } }
+  });
+  expect(requests.find(request => request.path === '/payments/initialize')).toMatchObject({
+    method: 'POST',
+    body: { invoiceId: 'invoice1', provider: 'paystack' }
+  });
+  expect(requests.find(request => request.path === '/payments/initialize').body.email).toBeUndefined();
+  expect(requests.find(request => request.path === '/files/asset1/download')).toMatchObject({
+    method: 'GET',
+    path: '/files/asset1/download'
+  });
 });
 
 test('staff can inspect exam attempts and publish a result', async ({ page }) => {
@@ -184,6 +322,29 @@ test('staff can inspect exam attempts and publish a result', async ({ page }) =>
     path: '/exams/results',
     body: { exam: 'exam1', attempt: 'attempt1', student: 'student1', score: 75 }
   }]);
+});
+
+test('finance users are routed to invoicing without academic administration links', async ({ page }) => {
+  await page.addInitScript(() => {
+    localStorage.setItem('userRole', 'finance');
+    localStorage.setItem('token', 'finance-test-token');
+    localStorage.setItem('tenantSlug', 'greenfield');
+  });
+  await page.route('https://school-management-api-zeta-two.vercel.app/api/**', async route => {
+    const path = new URL(route.request().url()).pathname.replace('/api', '');
+    const data = path === '/tenants/greenfield'
+      ? { tenant: { name: 'Greenfield College', settings: {} } }
+      : path === '/payments/invoices'
+        ? { invoices: [] }
+        : {};
+    await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(data) });
+  });
+
+  await page.goto('/?school=greenfield#/staff');
+  await expect(page.getByRole('button', { name: 'Open finance' })).toBeVisible();
+  await expect(page.locator('[data-route="academics"]')).toHaveCount(0);
+  await page.getByRole('button', { name: 'Open finance' }).click();
+  await expect(page.getByRole('heading', { name: 'Invoices and payments' })).toBeVisible();
 });
 
 test('mobile landing layout has no horizontal overflow', async ({ page }) => {
