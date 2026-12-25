@@ -27,6 +27,62 @@ test('login page exposes role selection', async ({ page }) => {
   await expect(page.getByRole('button', { name: /Staff/i })).toBeVisible();
 });
 
+test('signed-in users return to their role dashboard and keep sessions through refresh and back', async ({ page }) => {
+  await page.route('https://school-management-api-zeta-two.vercel.app/api/**', async route => {
+    const path = new URL(route.request().url()).pathname.replace('/api', '');
+    let data = {};
+    if (path === '/tenants/greenfield') data = { tenant: { name: 'Greenfield College', settings: {} } };
+    if (path === '/tenants/platform/stats') {
+      data = { schools: {}, plans: {}, totals: {}, pending: [], endingTrials: [], revenue: [] };
+    }
+    if (path === '/students/profile') data = { profile: { Firstname: 'Test', Lastname: 'Student' } };
+    await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(data) });
+  });
+  await page.goto('/?school=greenfield#/login');
+
+  for (const { role, dashboard } of [
+    { role: 'admin', dashboard: 'admin' },
+    { role: 'staff', dashboard: 'staff' },
+    { role: 'student', dashboard: 'student' },
+    { role: 'superadmin', dashboard: 'platform' }
+  ]) {
+    await page.evaluate(({ role, dashboard }) => {
+      const token = `header.${btoa(JSON.stringify({ role, exp: 4102444800 }))}.signature`;
+      localStorage.setItem('token', token);
+      localStorage.setItem('userRole', role);
+      localStorage.setItem('tenantSlug', 'greenfield');
+      if (role === 'admin' || role === 'superadmin') localStorage.setItem('adminToken', token);
+      if (role === 'staff') localStorage.setItem('staffToken', token);
+      location.hash = `#/${dashboard}`;
+    }, { role, dashboard });
+    await expect(page).toHaveURL(new RegExp(`#/${dashboard}$`));
+    await expect(page.locator('.sidebar .brand')).toHaveAttribute('href', `#/${dashboard}`);
+    await page.locator('.sidebar .brand').click();
+    await expect(page).not.toHaveURL(/#\/login$/);
+    await expect(page.locator('.sidebar .brand')).toHaveAttribute('href', `#/${dashboard}`);
+    expect(await page.evaluate(() => localStorage.getItem('token'))).toBeTruthy();
+
+    await page.evaluate(() => { location.hash = '#/login'; });
+    await expect(page).toHaveURL(new RegExp(`#/${dashboard}$`));
+    await expect(page.locator('#login-form')).toHaveCount(0);
+    await page.goBack();
+    await expect(page).toHaveURL(new RegExp(`#/${dashboard}$`));
+    expect(await page.evaluate(() => localStorage.getItem('token'))).toBeTruthy();
+    await page.reload();
+    await expect(page).toHaveURL(new RegExp(`#/${dashboard}$`));
+    expect(await page.evaluate(() => localStorage.getItem('token'))).toBeTruthy();
+  }
+
+  await page.evaluate(() => {
+    const expired = `header.${btoa(JSON.stringify({ role: 'student', exp: 1 }))}.signature`;
+    localStorage.setItem('userRole', 'student');
+    localStorage.setItem('token', expired);
+    location.hash = '#/student';
+  });
+  await expect(page.locator('#login-form')).toBeVisible();
+  expect(await page.evaluate(() => localStorage.getItem('token'))).toBeNull();
+});
+
 test('school administrator dashboard shows real operations metrics', async ({ page }) => {
   await page.addInitScript(() => {
     localStorage.setItem('userRole', 'admin');

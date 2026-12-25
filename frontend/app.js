@@ -39,7 +39,28 @@
     return (location.hash.replace(/^#\/?/, '') || 'home').split('?')[0];
   }
 
+  function dashboardRoute(role = getRole()) {
+    if (role === 'admin') return 'admin';
+    if (role === 'superadmin') return 'platform';
+    if (role === 'student') return 'student';
+    if (role === 'moderator') return 'applications';
+    if (['staff', 'teacher', 'lecturer', 'administrator', 'finance', 'librarian'].includes(role)) return 'staff';
+    return 'home';
+  }
+
+  function replaceRoute(route) {
+    history.replaceState(history.state, '', `${location.pathname}${location.search}#/${route}`);
+  }
+
   function navigate(route) {
+    if (route === 'login' && hasActiveSession()) {
+      const dashboard = dashboardRoute();
+      if (currentHash() !== dashboard) {
+        replaceRoute(dashboard);
+        router();
+      }
+      return;
+    }
     location.hash = `#/${route}`;
   }
 
@@ -64,22 +85,44 @@
     return localStorage.getItem('token');
   }
 
-  function tokenRole(token) {
+  function tokenPayload(token) {
     try {
-      const payload = token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/');
-      return JSON.parse(atob(payload)).role || null;
+      const encoded = token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/');
+      const binary = atob(encoded.padEnd(Math.ceil(encoded.length / 4) * 4, '='));
+      const bytes = Uint8Array.from(binary, character => character.charCodeAt(0));
+      return JSON.parse(new TextDecoder().decode(bytes));
     } catch (_) {
       return null;
     }
+  }
+
+  function tokenRole(token) {
+    return tokenPayload(token)?.role || null;
   }
 
   function getRole() {
     return localStorage.getItem('userRole');
   }
 
+  function hasActiveSession() {
+    const token = getToken(getRole());
+    if (!token) return false;
+    const payload = tokenPayload(token);
+    const expiration = Number(payload?.exp);
+    if (payload?.exp !== undefined && Number.isFinite(expiration) && expiration * 1000 <= Date.now()) {
+      clearSession();
+      return false;
+    }
+    return true;
+  }
+
   function isAuthenticated(roleList) {
     const role = getRole();
-    return Boolean(getToken(role) && (!roleList || roleList.includes(role)));
+    return hasActiveSession() && (!roleList || roleList.includes(role));
+  }
+
+  function brandHref() {
+    return hasActiveSession() ? `#/${dashboardRoute()}` : '#/home';
   }
 
   function clearSession() {
@@ -119,7 +162,7 @@
     const role = getRole();
     const name = localStorage.getItem('userEmail') || roleLabel || 'Account';
     return `<aside class="sidebar" id="sidebar">
-      <a class="brand" href="#/home"><span class="brand-mark">${escapeHtml((brandName()).slice(0, 1).toUpperCase())}</span><span>${escapeHtml(brandName())}</span></a>
+      <a class="brand" href="${brandHref()}"><span class="brand-mark">${escapeHtml((brandName()).slice(0, 1).toUpperCase())}</span><span>${escapeHtml(brandName())}</span></a>
       <nav class="sidebar-nav">${window.EdvoraReceipt.groupNav(items).map(item => item.heading ? `<small class="nav-heading">${item.heading}</small>` : `<button class="nav-item ${currentHash() === item.route ? 'active' : ''}" data-route="${item.route}"><span class="nav-icon">${item.icon}</span><span>${escapeHtml(item.label)}</span></button>`).join('')}</nav>
       <div class="sidebar-footer"><div class="profile-chip"><div class="avatar">${escapeHtml((roleLabel || role || 'U').slice(0, 1).toUpperCase())}</div><div><strong>${escapeHtml(name)}</strong><span>${escapeHtml(roleLabel || role || 'User')}</span></div></div></div>
     </aside><div class="mobile-overlay" id="mobile-overlay"></div>`;
@@ -131,7 +174,7 @@
 
   function renderLanding() {
     app.innerHTML = `<main class="landing">
-      <nav class="landing-nav"><a class="brand" href="#/home"><span class="brand-mark">E</span><span>Edvora</span></a><div class="nav-actions"><a class="nav-link" href="#/track">Track application</a><button class="btn btn-outline" data-route="login">Sign in</button><button class="btn btn-primary" data-route="school-register">Register a school</button></div></nav>
+      <nav class="landing-nav"><a class="brand" href="${brandHref()}"><span class="brand-mark">E</span><span>Edvora</span></a><div class="nav-actions"><a class="nav-link" href="#/track">Track application</a><button class="btn btn-outline" data-route="login">Sign in</button><button class="btn btn-primary" data-route="school-register">Register a school</button></div></nav>
       <section class="hero"><div><div class="eyebrow">One campus. Every operation.</div><h1>Run your school with <span>clarity.</span></h1><p class="hero-copy">Edvora connects admissions, academic operations, learning, examinations, attendance, and finance in one secure multi-school workspace.</p><div class="hero-actions"><button class="btn btn-primary" data-route="school-register">Register your school</button><button class="btn btn-outline" data-route="login">Open workspace</button></div></div>
       <div class="hero-visual"><div class="mini-window"><div class="mini-top"><div class="mini-logo">Institution overview</div><div class="avatar">S</div></div><div class="mini-grid"><div class="metric-mini"><strong>People</strong><span>Students & staff</span></div><div class="metric-mini"><strong>Study</strong><span>Courses & programmes</span></div><div class="metric-mini"><strong>Learn</strong><span>Attendance & LMS</span></div></div><div class="chart"><i style="height:42%"></i><i style="height:58%"></i><i style="height:48%"></i><i style="height:72%"></i><i style="height:64%"></i><i style="height:88%"></i><i style="height:78%"></i></div></div></div></section>
       <section class="feature-band"><div class="feature-inner"><div class="section-heading"><div><div class="eyebrow">Complete operations</div><h2>Built for modern institutions</h2></div><button class="btn btn-outline" data-route="applications">Explore admissions</button></div><div class="feature-grid">
@@ -142,12 +185,12 @@
       </div></div></section>
       <section class="solution-section"><div class="solution-inner"><div><div class="eyebrow">One connected workspace</div><h2>Every school function, in one place</h2><p>Give administrators, staff, lecturers, and students a focused workspace tailored to their role.</p></div><div class="solution-grid"><article><span>01</span><h3>Admissions</h3><p>Applications, departmental choices, review decisions, and applicant tracking.</p></article><article><span>02</span><h3>Academic operations</h3><p>Sessions, semesters, programmes, departments, faculty, and course offerings.</p></article><article><span>03</span><h3>Learning</h3><p>Assignments, submissions, attendance, course materials, examinations, and results.</p></article><article><span>04</span><h3>Finance</h3><p>Institutional invoices, payment initialization, and provider webhook records.</p></article></div></div></section>
       <section class="landing-cta"><div><div class="eyebrow">Start with your institution</div><h2>Build a better digital campus.</h2><p>Register your school and submit it for platform review.</p></div><div class="hero-actions"><button class="btn btn-primary" data-route="school-register">Register a school</button><button class="btn btn-outline" data-route="login">Sign in</button></div></section>
-      <footer class="landing-footer"><a class="brand" href="#/home"><span class="brand-mark">E</span><span>Edvora</span></a><div><a href="#/track">Track application</a><a href="#/contact">Contact</a><a href="#/visit">Visit campus</a><a href="#/login">Sign in</a><a href="#/school-register">Register</a></div><p>Institutional education technology, one workspace.</p></footer>
+      <footer class="landing-footer"><a class="brand" href="${brandHref()}"><span class="brand-mark">E</span><span>Edvora</span></a><div><a href="#/track">Track application</a><a href="#/contact">Contact</a><a href="#/visit">Visit campus</a><a href="#/login">Sign in</a><a href="#/school-register">Register</a></div><p>Institutional education technology, one workspace.</p></footer>
     </main>`;
   }
 
   async function renderSchoolRegister() {
-    app.innerHTML = `<main class="auth-layout"><section class="auth-aside"><a class="brand" href="#/home"><span class="brand-mark light">E</span><span>Edvora</span></a><div><h1>Establish your digital campus.</h1><p>Submit your institution for review and receive a dedicated school workspace after approval.</p></div><div class="auth-proof"><div><strong>1</strong><span>Unified workspace</span></div><div><strong>360°</strong><span>Institution visibility</span></div></div></section><section class="auth-panel"><div class="auth-card"><div class="eyebrow">New institution</div><h1>Register a school</h1><p>Tell us about the institution you want to operate on Edvora.</p><div id="form-alert"></div><form id="school-register-form"><div class="form-grid">
+    app.innerHTML = `<main class="auth-layout"><section class="auth-aside"><a class="brand" href="${brandHref()}"><span class="brand-mark light">E</span><span>Edvora</span></a><div><h1>Establish your digital campus.</h1><p>Submit your institution for review and receive a dedicated school workspace after approval.</p></div><div class="auth-proof"><div><strong>1</strong><span>Unified workspace</span></div><div><strong>360°</strong><span>Institution visibility</span></div></div></section><section class="auth-panel"><div class="auth-card"><div class="eyebrow">New institution</div><h1>Register a school</h1><p>Tell us about the institution you want to operate on Edvora.</p><div id="form-alert"></div><form id="school-register-form"><div class="form-grid">
     <div class="field full"><label for="name">School name</label><input id="name" name="name" required><span class="field-error"></span></div>
     <div class="field"><label for="requestedSlug">Portal identifier</label><input id="requestedSlug" name="requestedSlug" pattern="[a-z0-9\\-]+" placeholder="greenfield-college" required><span class="field-error"></span></div>
     <div class="field"><label for="contactEmail">Contact email</label><input id="contactEmail" name="contactEmail" type="email" required><span class="field-error"></span></div>
@@ -189,7 +232,7 @@
 
   async function renderLogin() {
     setTenantFromUrl();
-    app.innerHTML = `<main class="auth-layout"><section class="auth-aside"><a class="brand" href="#/home"><span class="brand-mark light">E</span><span>${escapeHtml(state.tenant?.name || 'Edvora')}</span></a><div><h1>Welcome back.</h1><p>Sign in to the workspace assigned to your institution and role.</p></div><div class="auth-proof"><div><strong>Role-aware</strong><span>Secure access</span></div><div><strong>Tenant-safe</strong><span>School isolation</span></div></div></section><section class="auth-panel"><div class="auth-card"><div class="eyebrow">Secure workspace</div><h1>Sign in</h1><p>Choose the account type you use.</p><div class="role-tabs"><button class="role-tab active" data-role="student">Student</button><button class="role-tab" data-role="staff">Staff</button><button class="role-tab" data-role="admin">Admin</button></div><form id="login-form"><div class="form-grid"><div class="field full"><label>Email address</label><input name="email" type="email" autocomplete="email" required></div><div class="field full"><label>Password</label><input name="password" type="password" autocomplete="current-password" required></div></div><div class="form-actions"><button class="btn btn-secondary" type="button" data-route="reset">Forgot password</button><button class="btn btn-primary" type="submit">Sign in</button></div><p class="muted">Have a student ID from your school? <a href="#/register">Create a student account</a></p></form></div></section></main>`;
+    app.innerHTML = `<main class="auth-layout"><section class="auth-aside"><a class="brand" href="${brandHref()}"><span class="brand-mark light">E</span><span>${escapeHtml(state.tenant?.name || 'Edvora')}</span></a><div><h1>Welcome back.</h1><p>Sign in to the workspace assigned to your institution and role.</p></div><div class="auth-proof"><div><strong>Role-aware</strong><span>Secure access</span></div><div><strong>Tenant-safe</strong><span>School isolation</span></div></div></section><section class="auth-panel"><div class="auth-card"><div class="eyebrow">Secure workspace</div><h1>Sign in</h1><p>Choose the account type you use.</p><div class="role-tabs"><button class="role-tab active" data-role="student">Student</button><button class="role-tab" data-role="staff">Staff</button><button class="role-tab" data-role="admin">Admin</button></div><form id="login-form"><div class="form-grid"><div class="field full"><label>Email address</label><input name="email" type="email" autocomplete="email" required></div><div class="field full"><label>Password</label><input name="password" type="password" autocomplete="current-password" required></div></div><div class="form-actions"><button class="btn btn-secondary" type="button" data-route="reset">Forgot password</button><button class="btn btn-primary" type="submit">Sign in</button></div><p class="muted">Have a student ID from your school? <a href="#/register">Create a student account</a></p></form></div></section></main>`;
 
     let selectedRole = 'student';
     document.querySelectorAll('.role-tab').forEach(tab => tab.addEventListener('click', () => {
@@ -235,7 +278,7 @@
   }
 
   async function renderReset() {
-    app.innerHTML = `<main class="auth-layout"><section class="auth-aside"><a class="brand" href="#/home"><span class="brand-mark light">E</span><span>Edvora</span></a><div><h1>Recover access.</h1><p>Verify your email with the one-time code sent to your account.</p></div></section><section class="auth-panel"><div class="auth-card"><div class="eyebrow">Password recovery</div><h1>Reset password</h1><form id="reset-form"><div class="form-grid"><div class="field full"><label>Email address</label><input name="email" type="email" required></div><div class="field full"><button class="btn btn-secondary" type="button" id="send-otp">Send OTP</button></div><div class="field full"><label>OTP</label><input name="otp" inputmode="numeric" maxlength="6"></div><div class="field full"><label>New password</label><input name="password" type="password" minlength="8"></div><div class="field full"><label>Confirm password</label><input name="confirm" type="password" minlength="8"></div></div><div class="form-actions"><a class="nav-link" href="#/login">Back to sign in</a><button class="btn btn-primary" type="submit">Reset password</button></div></form></div></section></main>`;
+    app.innerHTML = `<main class="auth-layout"><section class="auth-aside"><a class="brand" href="${brandHref()}"><span class="brand-mark light">E</span><span>Edvora</span></a><div><h1>Recover access.</h1><p>Verify your email with the one-time code sent to your account.</p></div></section><section class="auth-panel"><div class="auth-card"><div class="eyebrow">Password recovery</div><h1>Reset password</h1><form id="reset-form"><div class="form-grid"><div class="field full"><label>Email address</label><input name="email" type="email" required></div><div class="field full"><button class="btn btn-secondary" type="button" id="send-otp">Send OTP</button></div><div class="field full"><label>OTP</label><input name="otp" inputmode="numeric" maxlength="6"></div><div class="field full"><label>New password</label><input name="password" type="password" minlength="8"></div><div class="field full"><label>Confirm password</label><input name="confirm" type="password" minlength="8"></div></div><div class="form-actions"><a class="nav-link" href="#/login">Back to sign in</a><button class="btn btn-primary" type="submit">Reset password</button></div></form></div></section></main>`;
     let studentId = null;
     let resetToken = null;
     document.getElementById('send-otp').addEventListener('click', async () => {
@@ -261,7 +304,7 @@
   }
 
   async function renderTrack() {
-    app.innerHTML = `<main class="auth-layout"><section class="auth-aside"><a class="brand" href="#/home"><span class="brand-mark light">E</span><span>Edvora</span></a><div><h1>Track your application.</h1><p>Enter the application ID returned after submission.</p></div></section><section class="auth-panel"><div class="auth-card"><div class="eyebrow">Admissions</div><h1>Application status</h1><form id="track-form"><div class="form-grid"><div class="field full"><label>Application ID</label><input name="id" required></div></div><div class="form-actions"><a class="nav-link" href="#/home">Back home</a><button class="btn btn-primary" type="submit">Check status</button></div></form><div id="track-result" style="margin-top:18px"></div></div></section></main>`;
+    app.innerHTML = `<main class="auth-layout"><section class="auth-aside"><a class="brand" href="${brandHref()}"><span class="brand-mark light">E</span><span>Edvora</span></a><div><h1>Track your application.</h1><p>Enter the application ID returned after submission.</p></div></section><section class="auth-panel"><div class="auth-card"><div class="eyebrow">Admissions</div><h1>Application status</h1><form id="track-form"><div class="form-grid"><div class="field full"><label>Application ID</label><input name="id" required></div></div><div class="form-actions"><a class="nav-link" href="#/home">Back home</a><button class="btn btn-primary" type="submit">Check status</button></div></form><div id="track-result" style="margin-top:18px"></div></div></section></main>`;
     document.getElementById('track-form').addEventListener('submit', async event => {
       event.preventDefault();
       const id = new FormData(event.currentTarget).get('id');
@@ -480,7 +523,7 @@
   async function renderApplications() {
     const isAdmin = isAuthenticated(['admin', 'superadmin']);
     if (!isAdmin) {
-      app.innerHTML = `<main class="auth-layout"><section class="auth-aside"><a class="brand" href="#/home"><span class="brand-mark light">E</span><span>Edvora Admissions</span></a><div><h1>Apply to study.</h1><p>Choose a faculty, department, and available course.</p></div></section><section class="auth-panel"><div class="auth-card"><div id="application-form-container"></div></div></section></main>`;
+      app.innerHTML = `<main class="auth-layout"><section class="auth-aside"><a class="brand" href="${brandHref()}"><span class="brand-mark light">E</span><span>Edvora Admissions</span></a><div><h1>Apply to study.</h1><p>Choose a faculty, department, and available course.</p></div></section><section class="auth-panel"><div class="auth-card"><div id="application-form-container"></div></div></section></main>`;
       await renderApplicationForm();
       return;
     }
@@ -633,8 +676,17 @@
 
   async function router() {
     setTenantFromUrl();
+    let route = currentHash();
+    const hasToken = Boolean(getToken(getRole()));
+    const activeSession = hasActiveSession();
+    if (hasToken && !activeSession) {
+      route = 'login';
+      replaceRoute(route);
+    } else if (activeSession && (route === 'home' || route === 'login')) {
+      route = dashboardRoute();
+      replaceRoute(route);
+    }
     await loadTenantBranding();
-    const route = currentHash();
     if (!routes.has(route)) return renderLanding();
     switch (route) {
       case 'home': renderLanding(); break;
