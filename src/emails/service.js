@@ -1,6 +1,10 @@
 const nodemailer = require('nodemailer');
 const fs = require('fs');
 const path = require('path');
+const frontendUrl = (route, user) => {
+    const tenantSlug = user?.tenantSlug || user?.tenant?.slug;
+    return `https://myedvora.vercel.app/${tenantSlug ? `?school=${encodeURIComponent(tenantSlug)}` : ''}#/${route}`;
+};
 
 // Validate email credentials on startup
 const validateEmailConfig = () => {
@@ -112,7 +116,7 @@ const sendWelcomeEmail = async (studentData, password) => {
         age: studentData.age || '',
         phone: studentData.phone || '',
         registrationDate: studentData.registrationDate || new Date().toLocaleDateString(),
-        loginUrl: `${process.env.APP_URL || 'https://bethelcollege.netlify.app'}/login`,
+        loginUrl: frontendUrl('login', studentData),
         tempPassword: password || 'Check your email for password',
         supportEmail: process.env.SUPPORT_EMAIL || 'support@example.com',
         supportPhone: process.env.SUPPORT_PHONE || '+1-800-000-0000'
@@ -141,7 +145,7 @@ const sendLoginAlert = async (loginData) => {
         SECURITY_STATUS: loginData.isSuspicious ? 'Suspicious' : 'Normal',
         RISK_LEVEL: loginData.riskLevel || (loginData.isSuspicious ? 'High' : 'Low'),
         AUTH_METHOD: loginData.authMethod || 'Password',
-        SECURITY_URL: `${process.env.APP_URL || 'https://bethelcollege.netlify.app'}/security`
+        SECURITY_URL: frontendUrl('profile', loginData)
     };
 
     const subject = loginData.isSuspicious ? '⚠️ Suspicious Login Detected' : 'New Login to Your Account';
@@ -162,6 +166,7 @@ const sendOtpEmail = async (studentData, otp) => {
         firstname: studentData.Firstname || studentData.firstName || '',
         email: studentData.email || '',
         otp: otp || '',
+        resetUrl: frontendUrl('reset', studentData),
         requestTime: new Date().toLocaleString(),
         otpExpiry: '10 minutes',
         supportEmail: process.env.SUPPORT_EMAIL || 'support@example.com',
@@ -185,7 +190,7 @@ const sendPasswordResetEmail = async (studentData) => {
         lastname: studentData.Lastname || studentData.lastName || '',
         email: studentData.email || '',
         resetTime: new Date().toLocaleString(),
-        loginUrl: `${process.env.APP_URL || 'https://bethelcollege.netlify.app'}/login`,
+        loginUrl: frontendUrl('login', studentData),
         supportEmail: process.env.SUPPORT_EMAIL || 'support@example.com',
         supportPhone: process.env.SUPPORT_PHONE || '+1-800-000-0000'
     };
@@ -217,9 +222,9 @@ const sendAdminPromotionEmail = async (studentData) => {
         EMAIL: studentData.email || '',
         PROMOTION_DATE: new Date().toLocaleDateString(),
         PROMOTED_BY: studentData.promotedBy || 'System Administrator',
-        ADMIN_DASHBOARD_URL: `${process.env.APP_URL || 'https://bethelcollege.netlify.app'}/admin`,
+        ADMIN_DASHBOARD_URL: frontendUrl('admin', studentData),
         ADMIN_SUPPORT_EMAIL: process.env.SUPPORT_EMAIL || 'support@example.com',
-        adminPortalUrl: `${process.env.APP_URL || 'https://bethelcollege.netlify.app'}/admin`,
+        adminPortalUrl: frontendUrl('admin', studentData),
         promotionDate: new Date().toLocaleDateString(),
         supportEmail: process.env.SUPPORT_EMAIL || 'support@example.com',
         supportPhone: process.env.SUPPORT_PHONE || '+1-800-000-0000'
@@ -263,7 +268,7 @@ const sendCourseRegistrationEmail = async (studentData, courseData) => {
         courseName: courseData.name || '',
         courseId: courseData.courseId || '',
         registrationDate: new Date().toLocaleDateString(),
-        courseUrl: `${process.env.APP_URL || 'https://bethelcollege.netlify.app'}/courses/${courseData.courseId}`,
+        courseUrl: frontendUrl('academics', courseData),
         instructorName: courseData.instructor?.Firstname || courseData.instructor?.firstName || courseData.instructor?.name || 'Instructor',
         updateDate: new Date().toLocaleDateString(),
         updateTime: new Date().toLocaleTimeString(),
@@ -379,7 +384,7 @@ const sendAdminApplicationNotificationEmail = async (adminEmail, applicationData
         APPLICATION_STATUS: applicationData.status || 'Pending',
         SUBMISSION_DATE: new Date(applicationData.submissionDate).toLocaleDateString() || new Date().toLocaleDateString(),
         SUBMISSION_TIME: new Date(applicationData.submissionDate).toLocaleTimeString() || new Date().toLocaleTimeString(),
-        ADMIN_PORTAL_LINK: `${process.env.APP_URL || 'https://bethelcollege.netlify.app'}/admin/applications/${applicationData._id || applicationData.id}`,
+        ADMIN_PORTAL_LINK: frontendUrl('applications', applicationData),
         supportEmail: process.env.SUPPORT_EMAIL || 'support@example.com',
         SUPPORT_EMAIL: process.env.SUPPORT_EMAIL || 'support@example.com',
         supportPhone: process.env.SUPPORT_PHONE || '+1-800-000-0000',
@@ -513,7 +518,7 @@ const sendProfileUpdateEmail = async (studentData) => {
         lastname: studentData.Lastname || studentData.lastName || '',
         email: studentData.email || '',
         updateTime: new Date().toLocaleString(),
-        profileUrl: `${process.env.APP_URL || 'https://bethelcollege.netlify.app'}/profile`,
+        profileUrl: frontendUrl('profile', studentData),
         supportEmail: process.env.SUPPORT_EMAIL || 'support@example.com',
         supportPhone: process.env.SUPPORT_PHONE || '+1-800-000-0000'
     };
@@ -537,7 +542,7 @@ const sendCourseUnregistrationEmail = async (studentData, courseData) => {
         courseName: courseData.name || '',
         courseId: courseData.courseId || '',
         unregistrationDate: new Date().toLocaleDateString(),
-        coursesUrl: `${process.env.APP_URL || 'https://bethelcollege.netlify.app'}/courses`,
+        coursesUrl: frontendUrl('academics', studentData),
         instructorName: courseData.instructor?.Firstname || courseData.instructor?.firstName || courseData.instructor?.name || 'Instructor',
         updateDate: new Date().toLocaleDateString(),
         updateTime: new Date().toLocaleTimeString(),
@@ -588,7 +593,7 @@ const sendAccountDeletionEmail = async (userData, options = {}) => {
         adminEmail: options.adminEmail || '',
         supportEmail: process.env.SUPPORT_EMAIL || 'support@example.com',
         supportPhone: process.env.SUPPORT_PHONE || '+1-800-000-0000',
-        SUPPORT_URL: `${process.env.APP_URL || 'https://bethelcollege.netlify.app'}/support`,
+        SUPPORT_URL: frontendUrl('support', userData),
         SUPPORT_EMAIL: process.env.SUPPORT_EMAIL || 'support@example.com'
     };
 
@@ -613,7 +618,7 @@ const sendStaffWelcomeEmail = async (staffData) => {
         department: staffData.department || '',
         staffId: staffData.staffId || staffData._id || '',
         registrationDate: staffData.registrationDate || new Date().toLocaleDateString(),
-        loginUrl: staffData.loginUrl || process.env.STAFF_LOGIN_URL || 'https://bethelcollege.netlify.app/login.html',
+        loginUrl: staffData.loginUrl || frontendUrl('login', staffData),
         tempPassword: staffData.tempPassword || 'Check your email for password',
         supportEmail: process.env.SUPPORT_EMAIL || 'support@example.com',
         supportPhone: process.env.SUPPORT_PHONE || '+1-800-000-0000'
@@ -636,7 +641,7 @@ const sendCourseCreationEmail = async (courseData) => {
         courseId: courseData.courseId || '',
         instructor: courseData.instructor || '',
         creationDate: new Date().toLocaleDateString(),
-        courseUrl: `${process.env.APP_URL || 'https://bethelcollege.netlify.app'}/courses/${courseData.courseId}`,
+        courseUrl: frontendUrl('academics', courseData),
         supportEmail: process.env.SUPPORT_EMAIL || 'support@example.com',
         supportPhone: process.env.SUPPORT_PHONE || '+1-800-000-0000'
     };
@@ -660,7 +665,7 @@ const sendCourseUpdateEmail = async (courseData) => {
         courseId: courseData.courseId || '',
         updateDate: new Date().toLocaleDateString(),
         updateTime: new Date().toLocaleTimeString(),
-        courseUrl: `${process.env.APP_URL || 'https://bethelcollege.netlify.app'}/courses/${courseData.courseId}`,
+        courseUrl: frontendUrl('academics', courseData),
         supportEmail: process.env.SUPPORT_EMAIL || 'support@example.com',
         supportPhone: process.env.SUPPORT_PHONE || '+1-800-000-0000'
     };
@@ -684,7 +689,7 @@ const sendCourseDeletionEmail = async (courseData) => {
         courseId: courseData.courseId || '',
         deletionDate: new Date().toLocaleDateString(),
         deletionTime: new Date().toLocaleTimeString(),
-        coursesUrl: `${process.env.APP_URL || 'https://bethelcollege.netlify.app'}/courses`,
+        coursesUrl: frontendUrl('academics', courseData),
         supportEmail: process.env.SUPPORT_EMAIL || 'support@example.com',
         supportPhone: process.env.SUPPORT_PHONE || '+1-800-000-0000'
     };
@@ -704,7 +709,7 @@ const sendSettingsUpdateEmail = async (settings, adminEmail) => {
     const variables = {
         adminEmail: adminEmail || '',
         updateTime: new Date().toLocaleString(),
-        settingsUrl: `${process.env.APP_URL || 'https://bethelcollege.netlify.app'}/admin/settings`,
+        settingsUrl: frontendUrl('settings', settings),
         supportEmail: process.env.SUPPORT_EMAIL || 'support@example.com',
         supportPhone: process.env.SUPPORT_PHONE || '+1-800-000-0000'
     };
@@ -751,7 +756,7 @@ const sendAdminContactNotificationEmail = async (adminEmail, contactData) => {
         submissionDate: new Date().toLocaleDateString(),
         submissionTime: new Date().toLocaleTimeString(),
         messageId: contactData._id || 'N/A',
-        adminDashboardUrl: `${process.env.APP_URL || 'https://bethelcollege.netlify.app'}/admin/contacts`,
+        adminDashboardUrl: frontendUrl('requests', contactData),
         supportEmail: process.env.SUPPORT_EMAIL || 'support@example.com',
         supportPhone: process.env.SUPPORT_PHONE || '+1-800-000-0000'
     };

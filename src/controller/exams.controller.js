@@ -47,6 +47,51 @@ const listExams = async (req, res) => {
   res.status(200).json({ success: true, exams });
 };
 
+const listExamAttempts = async (req, res) => {
+  const query = tenantFilter(req);
+  if (req.query.exam) query.exam = req.query.exam;
+  if (req.query.status) {
+    if (!['in_progress', 'submitted', 'timed_out', 'cancelled'].includes(req.query.status)) {
+      return res.status(400).json({ success: false, message: 'Invalid attempt status' });
+    }
+    query.status = req.query.status;
+  }
+  const page = Math.max(1, Number.parseInt(req.query.page, 10) || 1);
+  const limit = Math.min(100, Math.max(1, Number.parseInt(req.query.limit, 10) || 50));
+  const [attempts, totalAttempts] = await Promise.all([
+    ExamAttempt.find(query)
+    .select('-answers -integrityHash')
+    .populate('exam', 'title maxScore')
+    .populate('student', 'Firstname Lastname studentId')
+    .sort({ startedAt: -1 })
+    .skip((page - 1) * limit)
+    .limit(limit),
+    ExamAttempt.countDocuments(query)
+  ]);
+  const totalPages = Math.ceil(totalAttempts / limit);
+  res.status(200).json({
+    success: true,
+    attempts,
+    pagination: {
+      currentPage: page,
+      totalPages,
+      totalAttempts,
+      hasNext: page < totalPages,
+      hasPrev: page > 1
+    }
+  });
+};
+
+const getExamAttempt = async (req, res) => {
+  const attempt = await ExamAttempt.findOne(tenantFilter(req, { _id: req.params.attemptId }))
+    .populate('exam', 'title maxScore')
+    .populate('student', 'Firstname Lastname studentId');
+  if (!attempt) {
+    return res.status(404).json({ success: false, message: 'Exam attempt not found' });
+  }
+  res.status(200).json({ success: true, attempt });
+};
+
 const startExamAttempt = async (req, res) => {
   try {
     const exam = await Exam.findOne(tenantFilter(req, { _id: req.params.examId, status: 'published' }));
@@ -117,6 +162,15 @@ const publishExamResult = async (req, res) => {
     }
     const examRecord = await Exam.findOne(tenantFilter(req, { _id: exam }));
     if (!examRecord) return res.status(404).json({ success: false, message: 'Exam not found' });
+    const attemptRecord = await ExamAttempt.findOne(tenantFilter(req, {
+      _id: attempt,
+      exam,
+      student,
+      status: 'submitted'
+    }));
+    if (!attemptRecord) {
+      return res.status(400).json({ success: false, message: 'A submitted attempt for this exam and student is required' });
+    }
     if (score < 0 || score > examRecord.maxScore) {
       return res.status(400).json({ success: false, message: `Score must be between 0 and ${examRecord.maxScore}` });
     }
@@ -153,6 +207,8 @@ const listPublishedResults = async (req, res) => {
 module.exports = {
   createExam,
   listExams,
+  listExamAttempts,
+  getExamAttempt,
   startExamAttempt,
   submitExamAttempt,
   publishExamResult,

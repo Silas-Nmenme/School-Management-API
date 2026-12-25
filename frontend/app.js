@@ -4,7 +4,8 @@
   const app = document.getElementById('app');
   const routes = new Set([
     'home', 'school-register', 'login', 'register', 'reset', 'track',
-    'platform', 'admin', 'staff', 'student', 'academics', 'lms', 'exams', 'payments', 'applications'
+    'platform', 'admin', 'staff', 'student', 'academics', 'lms', 'library', 'exams', 'payments', 'applications',
+    'setup', 'people', 'catalogue', 'requests', 'settings', 'reports', 'profile', 'contact', 'visit', 'support', 'files'
   ]);
 
   const state = {
@@ -55,8 +56,19 @@
 
   function getToken(role) {
     if (role === 'admin' || role === 'superadmin') return localStorage.getItem('adminToken') || localStorage.getItem('token');
-    if (role === 'staff') return localStorage.getItem('staffToken') || localStorage.getItem('token');
+    if (['staff', 'teacher', 'lecturer', 'administrator', 'finance', 'librarian'].includes(role)) {
+      return localStorage.getItem('staffToken') || localStorage.getItem('token');
+    }
     return localStorage.getItem('token');
+  }
+
+  function tokenRole(token) {
+    try {
+      const payload = token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/');
+      return JSON.parse(atob(payload)).role || null;
+    } catch (_) {
+      return null;
+    }
   }
 
   function getRole() {
@@ -72,7 +84,14 @@
     SchoolApi.clearSession();
   }
 
-  function logout() {
+  async function logout() {
+    if (getRole() === 'student') {
+      try {
+        await SchoolApi.request('/students/logout', { method: 'POST' });
+      } catch (error) {
+        toast(error.message, 'error');
+      }
+    }
     clearSession();
     navigate('login');
   }
@@ -91,7 +110,7 @@
   }
 
   function topbar(title, kicker) {
-    return `<header class="topbar">${pageHeader(title, kicker)}<div class="topbar-actions"><button class="icon-button" title="Notifications" aria-label="Notifications">◉</button><button class="icon-button" data-action="logout" title="Logout" aria-label="Logout">↗</button></div></header>`;
+    return `<header class="topbar">${pageHeader(title, kicker)}<div class="topbar-actions"><button class="icon-button" data-action="logout" title="Logout" aria-label="Logout">↗</button></div></header>`;
   }
 
   function sidebar(items, roleLabel) {
@@ -121,7 +140,7 @@
       </div></div></section>
       <section class="solution-section"><div class="solution-inner"><div><div class="eyebrow">One connected workspace</div><h2>Every school function, in one place</h2><p>Give administrators, staff, lecturers, and students a focused workspace tailored to their role.</p></div><div class="solution-grid"><article><span>01</span><h3>Admissions</h3><p>Applications, departmental choices, review decisions, and applicant tracking.</p></article><article><span>02</span><h3>Academic operations</h3><p>Sessions, semesters, programmes, departments, faculty, and course offerings.</p></article><article><span>03</span><h3>Learning</h3><p>Assignments, submissions, attendance, course materials, examinations, and results.</p></article><article><span>04</span><h3>Finance</h3><p>Institutional invoices, payment initialization, and provider webhook records.</p></article></div></div></section>
       <section class="landing-cta"><div><div class="eyebrow">Start with your institution</div><h2>Build a better digital campus.</h2><p>Register your school and submit it for platform review.</p></div><div class="hero-actions"><button class="btn btn-primary" data-route="school-register">Register a school</button><button class="btn btn-outline" data-route="login">Sign in</button></div></section>
-      <footer class="landing-footer"><a class="brand" href="#/home"><span class="brand-mark">E</span><span>Edvora</span></a><div><a href="#/track">Track application</a><a href="#/login">Sign in</a><a href="#/school-register">Register</a></div><p>Institutional education technology, one workspace.</p></footer>
+      <footer class="landing-footer"><a class="brand" href="#/home"><span class="brand-mark">E</span><span>Edvora</span></a><div><a href="#/track">Track application</a><a href="#/contact">Contact</a><a href="#/visit">Visit campus</a><a href="#/login">Sign in</a><a href="#/school-register">Register</a></div><p>Institutional education technology, one workspace.</p></footer>
     </main>`;
   }
 
@@ -150,8 +169,9 @@
             address: { country: data.get('country') }
           })
         });
-        toast(`Registration submitted: ${result.tenant.slug}`);
-        form.reset();
+        const slug = result.tenant.slug;
+        const portalUrl = `${location.origin}${location.pathname}?school=${encodeURIComponent(slug)}#/login`;
+        form.closest('.auth-card').innerHTML = `<div class="eyebrow">Submitted for review</div><h1>Registration received</h1><p>${escapeHtml(result.message || 'Your school registration is pending platform review.')}</p><div class="panel"><div class="panel-body"><p><strong>School:</strong> ${escapeHtml(result.tenant.name)}</p><p><strong>Portal identifier:</strong> ${escapeHtml(slug)}</p><p><strong>Status:</strong> ${escapeHtml(result.tenant.status)}</p></div></div><h3>What happens next?</h3><ol><li>A platform super-administrator reviews and activates this school.</li><li>The platform administrator provisions the first school administrator account.</li><li>After you receive those credentials, sign in to your school portal.</li></ol><p><a class="btn btn-primary" href="${escapeHtml(portalUrl)}">Open school sign-in</a></p><p class="muted">School registration does not create an administrator account. Sign-in will work after approval and admin provisioning.</p>`;
       } catch (error) {
         toast(error.message, 'error');
       } finally {
@@ -162,7 +182,7 @@
 
   async function renderLogin() {
     setTenantFromUrl();
-    app.innerHTML = `<main class="auth-layout"><section class="auth-aside"><a class="brand" href="#/home"><span class="brand-mark light">E</span><span>${escapeHtml(state.tenant?.name || 'Edvora')}</span></a><div><h1>Welcome back.</h1><p>Sign in to the workspace assigned to your institution and role.</p></div><div class="auth-proof"><div><strong>Role-aware</strong><span>Secure access</span></div><div><strong>Tenant-safe</strong><span>School isolation</span></div></div></section><section class="auth-panel"><div class="auth-card"><div class="eyebrow">Secure workspace</div><h1>Sign in</h1><p>Choose the account type you use.</p><div class="role-tabs"><button class="role-tab active" data-role="student">Student</button><button class="role-tab" data-role="staff">Staff</button><button class="role-tab" data-role="admin">Admin</button></div><form id="login-form"><div class="form-grid"><div class="field full"><label>Email address</label><input name="email" type="email" autocomplete="email" required></div><div class="field full"><label>Password</label><input name="password" type="password" autocomplete="current-password" required></div></div><div class="form-actions"><button class="btn btn-secondary" type="button" data-route="reset">Forgot password</button><button class="btn btn-primary" type="submit">Sign in</button></div></form></div></section></main>`;
+    app.innerHTML = `<main class="auth-layout"><section class="auth-aside"><a class="brand" href="#/home"><span class="brand-mark light">E</span><span>${escapeHtml(state.tenant?.name || 'Edvora')}</span></a><div><h1>Welcome back.</h1><p>Sign in to the workspace assigned to your institution and role.</p></div><div class="auth-proof"><div><strong>Role-aware</strong><span>Secure access</span></div><div><strong>Tenant-safe</strong><span>School isolation</span></div></div></section><section class="auth-panel"><div class="auth-card"><div class="eyebrow">Secure workspace</div><h1>Sign in</h1><p>Choose the account type you use.</p><div class="role-tabs"><button class="role-tab active" data-role="student">Student</button><button class="role-tab" data-role="staff">Staff</button><button class="role-tab" data-role="admin">Admin</button></div><form id="login-form"><div class="form-grid"><div class="field full"><label>Email address</label><input name="email" type="email" autocomplete="email" required></div><div class="field full"><label>Password</label><input name="password" type="password" autocomplete="current-password" required></div></div><div class="form-actions"><button class="btn btn-secondary" type="button" data-route="reset">Forgot password</button><button class="btn btn-primary" type="submit">Sign in</button></div><p class="muted">Have a student ID from your school? <a href="#/register">Create a student account</a></p></form></div></section></main>`;
 
     let selectedRole = 'student';
     document.querySelectorAll('.role-tab').forEach(tab => tab.addEventListener('click', () => {
@@ -185,13 +205,15 @@
         localStorage.setItem('userEmail', data.get('email'));
         if (selectedRole === 'admin') {
           localStorage.setItem('adminToken', result.token);
-          const role = result.admin?.role === 'superadmin' ? 'superadmin' : 'admin';
+          const role = result.admin?.role || tokenRole(result.token) || 'admin';
           localStorage.setItem('userRole', role);
           navigate(role === 'superadmin' ? 'platform' : 'admin');
         } else if (selectedRole === 'staff') {
           localStorage.setItem('staffToken', result.token);
-          localStorage.setItem('userRole', 'staff');
-          navigate(result.staff?.mustChangePassword ? 'reset' : 'staff');
+          localStorage.setItem('staffId', result.staff?.id || '');
+          const role = result.staff?.role || tokenRole(result.token) || 'staff';
+          localStorage.setItem('userRole', role);
+          navigate(result.staff?.mustChangePassword ? 'profile' : 'staff');
         } else {
           localStorage.setItem('userRole', 'student');
           navigate('student');
@@ -271,7 +293,7 @@
     const target = document.getElementById('platform-content');
     try {
       const data = await SchoolApi.request('/tenants/platform');
-      target.innerHTML = `<div class="panel"><div class="panel-header"><h3>Registered schools</h3><span class="status active">${data.tenants.length} institutions</span></div><div class="table-wrap"><table><thead><tr><th>Institution</th><th>Identifier</th><th>Status</th><th>Action</th></tr></thead><tbody>${data.tenants.map(t => `<tr><td><strong>${escapeHtml(t.name)}</strong></td><td>${escapeHtml(t.slug)}</td><td>${statusBadge(t.status)}</td><td><div class="toolbar-actions"><button class="btn btn-sm btn-secondary" data-tenant-status="${escapeHtml(t._id)}" data-status="active">Activate</button><button class="btn btn-sm btn-danger" data-tenant-status="${escapeHtml(t._id)}" data-status="suspended">Suspend</button><button class="btn btn-sm btn-outline" data-provision="${escapeHtml(t._id)}">Provision admin</button></div></td></tr>`).join('')}</tbody></table></div></div>`;
+      target.innerHTML = `<div class="panel"><div class="panel-header"><h3>Registered schools</h3><span class="status active">${data.tenants.length} institutions</span></div><div class="table-wrap"><table><thead><tr><th>Institution</th><th>Identifier</th><th>Status</th><th>Action</th></tr></thead><tbody>${data.tenants.map(t => `<tr><td><strong>${escapeHtml(t.name)}</strong></td><td>${escapeHtml(t.slug)}</td><td>${statusBadge(t.status)}</td><td><div class="toolbar-actions"><button class="btn btn-sm btn-secondary" data-tenant-status="${escapeHtml(t._id)}" data-status="active">Activate</button><button class="btn btn-sm btn-danger" data-tenant-status="${escapeHtml(t._id)}" data-status="suspended">Suspend</button><button class="btn btn-sm btn-outline" data-provision="${escapeHtml(t._id)}">Provision admin</button><button class="btn btn-sm btn-outline" data-tenant-subscription="${escapeHtml(t._id)}">Subscription</button><button class="btn btn-sm btn-outline" data-tenant-memberships="${escapeHtml(t._id)}">Members</button></div></td></tr>`).join('')}</tbody></table></div></div>`;
     } catch (error) { target.innerHTML = `<div class="empty"><div><div class="empty-icon">!</div>${escapeHtml(error.message)}</div></div>`; }
   }
 
@@ -304,11 +326,18 @@
     if (!isAuthenticated(['admin'])) return navigate('login');
     app.innerHTML = shell('Management dashboard', 'School administration', [
       { route: 'admin', icon: '◫', label: 'Overview' },
+      { route: 'setup', icon: '✓', label: 'School setup' },
+      { route: 'people', icon: '◎', label: 'People' },
+      { route: 'catalogue', icon: '▦', label: 'Catalogues' },
       { route: 'applications', icon: '▧', label: 'Applications' },
       { route: 'academics', icon: '◷', label: 'Academics' },
       { route: 'lms', icon: '▤', label: 'Learning' },
       { route: 'exams', icon: '◈', label: 'Examinations' },
-      { route: 'payments', icon: '₦', label: 'Finance' }
+      { route: 'files', icon: '↥', label: 'Files' },
+      { route: 'payments', icon: '₦', label: 'Finance' },
+      { route: 'requests', icon: '✉', label: 'Requests' },
+      { route: 'reports', icon: '▤', label: 'Reports' },
+      { route: 'settings', icon: '⚙', label: 'Settings' }
     ], 'School administrator', `<div id="admin-content"><div class="metric-grid"><div class="skeleton"></div><div class="skeleton"></div><div class="skeleton"></div><div class="skeleton"></div></div></div>`);
     try {
       const data = await SchoolApi.request('/admin/dashboard/overview');
@@ -324,11 +353,14 @@
   }
 
   async function renderStaff() {
-    if (!isAuthenticated(['staff'])) return navigate('login');
+    if (!isAuthenticated(['staff', 'teacher', 'lecturer', 'administrator', 'finance', 'librarian'])) return navigate('login');
     app.innerHTML = shell('Staff workspace', 'Academic operations', [
       { route: 'staff', icon: '◫', label: 'Overview' },
+      { route: 'people', icon: '◎', label: 'Students & team' },
       { route: 'lms', icon: '▤', label: 'Learning' },
-      { route: 'exams', icon: '◈', label: 'Examinations' }
+      { route: 'exams', icon: '◈', label: 'Examinations' },
+      { route: 'files', icon: '↥', label: 'Files' },
+      { route: 'profile', icon: '⚙', label: 'Account' }
     ], 'Staff', `<div id="staff-content"><div class="metric-grid"><div class="skeleton"></div><div class="skeleton"></div><div class="skeleton"></div></div></div>`);
     try {
       const data = await SchoolApi.request('/staff/dashboard');
@@ -343,17 +375,21 @@
       { route: 'academics', icon: '◷', label: 'Courses' },
       { route: 'lms', icon: '▤', label: 'Learning' },
       { route: 'exams', icon: '◈', label: 'Examinations' },
-      { route: 'payments', icon: '₦', label: 'Finance' }
+      { route: 'files', icon: '↥', label: 'Files' },
+      { route: 'payments', icon: '₦', label: 'Finance' },
+      { route: 'profile', icon: '◎', label: 'Profile' },
+      { route: 'support', icon: '✉', label: 'Support' }
     ], 'Student', `<div id="student-content"><div class="metric-grid"><div class="skeleton"></div><div class="skeleton"></div><div class="skeleton"></div></div></div>`);
     try {
-      const [profile, courses, grades, exams] = await Promise.all([
+      const [profile, courses, grades, exams, activity] = await Promise.all([
         SchoolApi.request('/students/profile'),
         SchoolApi.request('/students/courses'),
         SchoolApi.request('/students/grades'),
-        SchoolApi.request('/students/exams')
+        SchoolApi.request('/students/exams'),
+        SchoolApi.request('/students/recent-activity')
       ]);
       const p = profile.profile;
-      app.querySelector('#student-content').innerHTML = `<div class="welcome-row"><div><div class="eyebrow">Student overview</div><h2>Hello, ${escapeHtml(p?.Firstname || p?.LastName || 'Student')}.</h2><p>Student ID ${escapeHtml(p?.studentId || '-')}</p></div></div><div class="metric-grid">${metricCard('Registered courses', courses.courses?.length, 'CO')}${metricCard('Published grades', grades.grades?.length, 'GR')}${metricCard('Exam registrations', exams.exams?.length, 'EX')}${metricCard('Profile', p?.email ? 'Complete' : 'Review', 'PR')}</div><div class="dashboard-grid"><div class="panel"><div class="panel-header"><h3>My courses</h3><button class="btn btn-sm btn-secondary" data-route="academics">View courses</button></div><div class="table-wrap">${coursesTable(courses.courses || [])}</div></div><div class="panel"><div class="panel-header"><h3>Recent grades</h3></div><div class="table-wrap">${gradesTable(grades.grades || [])}</div></div></div>`;
+      app.querySelector('#student-content').innerHTML = `<div class="welcome-row"><div><div class="eyebrow">Student overview</div><h2>Hello, ${escapeHtml(p?.Firstname || p?.LastName || 'Student')}.</h2><p>Student ID ${escapeHtml(p?.studentId || '-')}</p></div></div><div class="metric-grid">${metricCard('Registered courses', courses.courses?.length, 'CO')}${metricCard('Published grades', grades.grades?.length, 'GR')}${metricCard('Exam registrations', exams.exams?.length, 'EX')}${metricCard('Profile', p?.email ? 'Complete' : 'Review', 'PR')}</div><div class="dashboard-grid"><div class="panel"><div class="panel-header"><h3>My courses</h3><button class="btn btn-sm btn-secondary" data-route="academics">View courses</button></div><div class="table-wrap">${coursesTable(courses.courses || [])}</div></div><div class="panel"><div class="panel-header"><h3>Recent grades</h3></div><div class="table-wrap">${gradesTable(grades.grades || [])}</div></div></div><div class="panel" style="margin-top:16px"><div class="panel-header"><h3>Recent activity</h3></div><div class="panel-body">${activity.recentActivity?.length ? activity.recentActivity.slice(-8).reverse().map(item => `<p><strong>${escapeHtml(item.action)}</strong><br><span class="muted">${escapeHtml(item.timestamp ? new Date(item.timestamp).toLocaleString() : '')} ${escapeHtml(item.details || '')}</span></p>`).join('') : '<div class="empty"><div>No recent activity.</div></div>'}</div></div>`;
     } catch (error) { app.querySelector('#student-content').innerHTML = `<div class="empty"><div><div class="empty-icon">!</div>${escapeHtml(error.message)}</div></div>`; }
   }
 
@@ -378,7 +414,7 @@
       { route: 'admin', icon: '◫', label: 'Overview' },
       { route: 'applications', icon: '▧', label: 'Applications' },
       { route: 'academics', icon: '◷', label: 'Academics' }
-    ], 'School administration', `<div class="welcome-row"><div><div class="eyebrow">Admissions</div><h2>Applications</h2><p>Review and update admission decisions.</p></div></div><div class="panel"><div class="toolbar" style="padding:14px"><div class="search"><input id="application-search" placeholder="Search applicant or email"></div><select id="application-status" class="field"><option value="all">All statuses</option><option>Pending</option><option>Under Review</option><option>Approved</option><option>Rejected</option><option>Accepted</option></select></div><div id="application-list" class="table-wrap"></div></div>`);
+    ], 'School administration', `<div class="welcome-row"><div><div class="eyebrow">Admissions</div><h2>Applications</h2><p>Review and update admission decisions.</p></div></div><div class="panel"><div class="toolbar" style="padding:14px"><div class="search"><input id="application-search" placeholder="Search applicant or email"></div><select id="application-status" class="field"><option value="all">All statuses</option><option>Pending</option><option>Under Review</option><option>Approved</option><option>Rejected</option><option>Accepted</option></select><form id="application-email-lookup" class="toolbar-actions"><input name="email" type="email" placeholder="Look up exact email" required><button class="btn btn-sm btn-secondary" type="submit">Find</button></form></div><div id="application-lookup-result"></div><div id="application-list" class="table-wrap"></div></div>`);
     await loadApplications();
   }
 
@@ -423,7 +459,7 @@
     try {
       const data = await SchoolApi.request('/admin/applications');
       const render = items => {
-        target.innerHTML = items.length ? `<table><thead><tr><th>Applicant</th><th>Email</th><th>Course</th><th>Status</th><th>Action</th></tr></thead><tbody>${items.map(a => `<tr><td>${escapeHtml(`${a.firstName} ${a.lastName}`)}</td><td>${escapeHtml(a.email)}</td><td>${escapeHtml(a.course)}</td><td>${statusBadge(a.status)}</td><td><select class="field" data-application-status="${escapeHtml(a._id)}"><option>${escapeHtml(a.status)}</option><option>Under Review</option><option>Approved</option><option>Rejected</option><option>Accepted</option></select></td></tr>`).join('')}</tbody></table>` : `<div class="empty"><div><div class="empty-icon">▧</div>No applications found.</div></div>`;
+        target.innerHTML = items.length ? `<table><thead><tr><th>Applicant</th><th>Email</th><th>Course</th><th>Status</th><th>Action</th></tr></thead><tbody>${items.map(a => `<tr><td>${escapeHtml(`${a.firstName} ${a.lastName}`)}</td><td>${escapeHtml(a.email)}</td><td>${escapeHtml(a.course)}</td><td>${statusBadge(a.status)}</td><td><button class="btn btn-sm btn-outline" data-application-details="${escapeHtml(a._id)}">Details</button><select class="field" data-application-status="${escapeHtml(a._id)}"><option>${escapeHtml(a.status)}</option><option>Under Review</option><option>Approved</option><option>Rejected</option><option>Accepted</option></select></td></tr>`).join('')}</tbody></table>` : `<div class="empty"><div><div class="empty-icon">▧</div>No applications found.</div></div>`;
       };
       render(data.applications || []);
       document.getElementById('application-search').addEventListener('input', event => {
@@ -537,10 +573,29 @@
       case 'staff': renderStaff(); break;
       case 'student': renderStudent(); break;
       case 'applications': renderApplications(); break;
-      case 'academics': renderAcademics(); break;
-      case 'lms': renderLms(); break;
-      case 'exams': renderExams(); break;
-      case 'payments': renderPayments(); break;
+      case 'academics':
+      case 'lms':
+      case 'library':
+      case 'exams':
+      case 'payments':
+      case 'register':
+      case 'setup':
+      case 'people':
+      case 'catalogue':
+      case 'requests':
+      case 'settings':
+      case 'reports':
+      case 'profile':
+      case 'contact':
+      case 'visit':
+      case 'support':
+      case 'files':
+        if (window.SchoolWorkspaces) {
+          await window.SchoolWorkspaces.render(route);
+        } else {
+          renderLanding();
+        }
+        break;
     }
   }
 
@@ -585,7 +640,7 @@
       } catch (error) { toast(error.message, 'error'); }
     }
     const submitAssignment = event.target.closest('[data-submit-assignment]');
-    if (submitAssignment) openModal('Submit assignment', `<form id="assignment-submit-form"><input type="hidden" name="assignment" value="${escapeHtml(submitAssignment.dataset.submitAssignment)}"><div class="field full"><label>Submission text</label><textarea name="text" required></textarea></div><div class="modal-footer"><button type="button" class="btn btn-secondary" data-close-modal>Cancel</button><button class="btn btn-primary" type="submit">Submit</button></div></form>`);
+    if (submitAssignment) openModal('Submit assignment', `<form id="assignment-submit-form"><input type="hidden" name="assignment" value="${escapeHtml(submitAssignment.dataset.submitAssignment)}"><div class="field full"><label>Submission text (optional if attaching a file)</label><textarea name="text"></textarea></div><div class="field full"><label>Attachment (optional)</label><input name="file" type="file" accept=".pdf,.jpg,.jpeg,.png,.webp,.txt,.docx,.pptx,.xlsx"></div><div class="modal-footer"><button type="button" class="btn btn-secondary" data-close-modal>Cancel</button><button class="btn btn-primary" type="submit">Submit</button></div></form>`);
     const payInvoice = event.target.closest('[data-pay-invoice]');
     if (payInvoice) {
       const email = localStorage.getItem('userEmail');
@@ -617,7 +672,7 @@
   document.addEventListener('submit', async event => {
     if (event.target.id === 'exam-submit-form') {
       event.preventDefault();
-      const data = new FormData(event.currentTarget);
+      const data = new FormData(event.target);
       let answers = { response: data.get('answers') };
       try { answers = JSON.parse(data.get('answers')); } catch (_) {}
       try {
@@ -631,7 +686,7 @@
     }
     if (event.target.id === 'assignment-submit-form') {
       event.preventDefault();
-      const data = new FormData(event.currentTarget);
+      const data = new FormData(event.target);
       try {
         await SchoolApi.request('/lms/submissions', {
           method: 'POST',
@@ -643,7 +698,7 @@
     }
     if (event.target.id === 'user-form') {
       event.preventDefault();
-      const data = new FormData(event.currentTarget);
+      const data = new FormData(event.target);
       const type = data.get('type');
       const payload = type === 'student'
         ? {
@@ -676,7 +731,7 @@
     }
     if (event.target.id === 'offering-form') {
       event.preventDefault();
-      const data = new FormData(event.currentTarget);
+      const data = new FormData(event.target);
       const payload = Object.fromEntries(data.entries());
       payload.capacity = Number(payload.capacity);
       try {
@@ -691,7 +746,7 @@
     }
     if (event.target.id === 'provision-form') {
       event.preventDefault();
-      const data = new FormData(event.currentTarget);
+      const data = new FormData(event.target);
       try {
         await SchoolApi.request(`/tenants/platform/${state.modal}/admin`, { method: 'POST', body: JSON.stringify({ name: data.get('name'), email: data.get('email'), password: data.get('password') }) });
         toast('School administrator provisioned');
@@ -701,7 +756,7 @@
     }
     if (event.target.id === 'session-form') {
       event.preventDefault();
-      const data = new FormData(event.currentTarget);
+      const data = new FormData(event.target);
       try {
         await SchoolApi.request('/academics/sessions', { method: 'POST', body: JSON.stringify(Object.fromEntries(data.entries())) });
         toast('Academic session created');
@@ -711,6 +766,7 @@
     }
   });
 
+  window.SchoolApp = { shell, toast, escapeHtml, isAuthenticated, getRole, navigate, currentHash };
   window.addEventListener('hashchange', router);
   router();
 })();

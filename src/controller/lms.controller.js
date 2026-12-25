@@ -6,6 +6,7 @@ const CourseOffering = require('../models/course-offering.schema');
 const CourseRegistration = require('../models/course-registration.schema');
 const Student = require('../models/student.schema');
 const { tenantFilter } = require('../middlewares/tenant');
+const { studentCourseMaterialFilter } = require('../services/course-material-access');
 
 const requireOfferingAccess = async (req, offeringId) => {
   return CourseOffering.findOne(tenantFilter(req, { _id: offeringId }));
@@ -186,9 +187,10 @@ const uploadCourseMaterial = async (req, res) => {
 };
 
 const listCourseMaterials = async (req, res) => {
-  const query = tenantFilter(req);
+  const query = tenantFilter(req, req.auth.role === 'student'
+    ? await studentCourseMaterialFilter(req)
+    : {});
   if (req.query.offering) query.offering = req.query.offering;
-  if (req.auth.role === 'student') query.visibility = 'enrolled';
   const materials = await CourseMaterial.find(query)
     .populate('offering')
     .sort({ createdAt: -1 });

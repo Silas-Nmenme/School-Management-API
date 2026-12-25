@@ -47,13 +47,17 @@ app.use(morgan('dev'));
 app.use(resolveTenant);
 
 const PORT = process.env.PORT || 3000;
-const FRONTEND_URL = process.env.FRONTEND_URL || process.env.APP_URL || "https://bethelcollege.netlify.app";
+const FRONTEND_URL = 'https://myedvora.vercel.app';
+const configuredFrontendOrigins = [process.env.FRONTEND_URL, process.env.APP_URL]
+  .flatMap((value) => String(value || '').split(','))
+  .map((value) => value.trim())
+  .filter(Boolean);
+const allowedFrontendOrigins = new Set([FRONTEND_URL, ...configuredFrontendOrigins]);
 
 // CORS Setup
 app.use(cors({
   origin(origin, callback) {
-    const allowedOrigins = String(FRONTEND_URL).split(',').map((value) => value.trim()).filter(Boolean);
-    if (!origin || allowedOrigins.includes(origin)) {
+    if (!origin || allowedFrontendOrigins.has(origin)) {
       return callback(null, true);
     }
     return callback(new Error('Origin not allowed by CORS'));

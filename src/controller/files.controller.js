@@ -1,5 +1,7 @@
 const FileAsset = require('../models/file-asset.schema');
+const CourseMaterial = require('../models/course-material.schema');
 const { tenantFilter } = require('../middlewares/tenant');
+const { studentCourseMaterialFilter } = require('../services/course-material-access');
 const { createUploadUrl, createDownloadUrl, deleteObject } = require('../services/object-storage.service');
 
 const allowedPurposes = ['course-material', 'assignment-submission', 'profile', 'invoice', 'other'];
@@ -70,6 +72,17 @@ const getDownloadUrl = async (req, res) => {
   try {
     const asset = await FileAsset.findOne(tenantFilter(req, { _id: req.params.assetId, status: 'uploaded' }));
     if (!asset) return res.status(404).json({ success: false, message: 'Uploaded file not found' });
+    if (req.auth.role === 'student') {
+      if (asset.purpose === 'course-material') {
+        const material = await CourseMaterial.findOne(tenantFilter(req, {
+          fileKey: asset.key,
+          ...await studentCourseMaterialFilter(req)
+        }));
+        if (!material) return res.status(403).json({ success: false, message: 'You are not allowed to access this course material' });
+      } else if (asset.ownerModel !== 'Student' || String(asset.owner) !== String(req.auth.id)) {
+        return res.status(403).json({ success: false, message: 'You are not allowed to access this file' });
+      }
+    }
     const downloadUrl = await createDownloadUrl(asset.key);
     res.status(200).json({ success: true, downloadUrl, expiresIn: 900 });
   } catch (error) {

@@ -81,7 +81,13 @@ const addStudent = async (req, res) => {
         try {
             const emailService = getEmailService();
             const tempPassword = password;
-            emailService.sendWelcomeEmail(newStudent, tempPassword).then(result => {
+            emailService.sendWelcomeEmail({
+                Firstname: newStudent.Firstname,
+                Lastname: newStudent.Lastname,
+                studentId: newStudent.studentId,
+                email: newStudent.email,
+                tenantSlug: req.tenant?.slug
+            }, tempPassword).then(result => {
                 if (result.success) {
                     console.log(`✓ Welcome email sent to: ${newStudent.email}`);
                 } else {
@@ -176,7 +182,7 @@ const deleteStudent = async (req, res) => {
 };
 
 // Get all students
-const getAllStudents = async (_req, res) => {
+const getAllStudents = async (req, res) => {
     try {
         const students = await Student.find(tenantFilter(req));
         return res.status(200).json({ students});
@@ -220,7 +226,8 @@ const addStaff = async (req, res) => {
         const emailService = getEmailService();
         const tempPassword = password; // preserve plaintext temporary password for the welcome email
         const registrationDate = new Date().toLocaleString();
-        const loginUrl = process.env.STAFF_LOGIN_URL || process.env.LOGIN_URL || 'https://example.com/login';
+        const tenantQuery = req.tenant?.slug ? `?school=${encodeURIComponent(req.tenant.slug)}` : '';
+        const loginUrl = `https://myedvora.vercel.app/${tenantQuery}#/login`;
         const supportEmail = process.env.SUPPORT_EMAIL || 'support@example.com';
         const supportPhone = process.env.SUPPORT_PHONE || '';
         const emailData = {

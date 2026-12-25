@@ -1,5 +1,7 @@
 const Student = require("../models/student.schema.js");
 const Course = require("../models/course.schema.js");
+const CourseMaterial = require("../models/course-material.schema");
+const FileAsset = require("../models/file-asset.schema");
 const bcrypt = require("bcryptjs");
 const jwt = require("jsonwebtoken");
 const crypto = require("crypto");
@@ -9,6 +11,7 @@ const token = uuid(); // Generate a unique token for the student
 const { parseUserAgent } = require("../utils/userAgentParser");
 const { getEmailService } = require("../emails/service.js");
 const { tenantFilter } = require("../middlewares/tenant");
+const { studentCourseMaterialFilter } = require("../services/course-material-access");
 
 const generateStudentId = () => {
     return 'STU' + Date.now() + Math.floor(Math.random() * 1000);
@@ -85,7 +88,8 @@ const registerStudent = async (req, res) => {
             email: newStudent.email,
             age: newStudent.age,
             phone: newStudent.phone,
-            registrationDate: new Date(newStudent.createdAt).toLocaleDateString()
+            registrationDate: new Date(newStudent.createdAt).toLocaleDateString(),
+            tenantSlug: req.tenant?.slug
         };
         
         try {
@@ -264,7 +268,7 @@ const forgetPassword = async (req, res) => {
                 Firstname: student.Firstname,
                 email: student.email,
                 otp: otp,
-                resetUrl: `${process.env.APP_URL || 'https://bethelcollege.netlify.app'}/reset-password`
+                tenantSlug: req.tenant?.slug
             };
             
             // Await the email sending to ensure it completes
@@ -372,7 +376,10 @@ const resetPassword = async (req, res) => {
         // Send password reset confirmation email (non-blocking)
         try {
             const emailService = getEmailService();
-            emailService.sendPasswordResetEmail(student).then(result => {
+            emailService.sendPasswordResetEmail({
+                ...student.toObject(),
+                tenantSlug: req.tenant?.slug
+            }).then(result => {
                 if (result.success) {
                     console.log(`✓ Password reset email sent to: ${student.email}`);
                 } else {
@@ -853,33 +860,42 @@ const clearExamRegistrations = async (req, res) => {
 
 const getLibraryResources = async (req, res) => {
     try {
-        // Dummy library resources
-        const resources = [
-            {
-                id: 1,
-                title: "Introduction to Computer Science",
-                type: "Book",
-                author: "John Doe",
-                available: true,
-                link: "https://example.com/book1"
-            },
-            {
-                id: 2,
-                title: "Mathematics for Beginners",
-                type: "E-book",
-                author: "Jane Smith",
-                available: true,
-                link: "https://example.com/ebook1"
-            },
-            {
-                id: 3,
-                title: "History of Science",
-                type: "Video",
-                author: "Dr. Alan",
-                available: false,
-                link: "https://example.com/video1"
-            }
-        ];
+        const query = tenantFilter(req, await studentCourseMaterialFilter(req));
+        const materials = await CourseMaterial.find(query)
+            .populate({
+                path: 'offering',
+                populate: { path: 'course', select: 'name courseId' }
+            })
+            .populate('uploadedBy', 'firstName lastName')
+            .sort({ createdAt: -1 });
+        const keys = materials.map(material => material.fileKey);
+        const assets = keys.length
+            ? await FileAsset.find(tenantFilter(req, {
+                purpose: 'course-material',
+                status: 'uploaded',
+                key: { $in: keys }
+            })).select('_id key originalName mimeType sizeBytes').lean()
+            : [];
+        const assetByKey = new Map(assets.map(asset => [asset.key, asset]));
+        const resources = materials.map(material => {
+            const asset = assetByKey.get(material.fileKey);
+            return {
+                id: material._id,
+                title: material.title,
+                description: material.description,
+                type: material.mimeType,
+                author: material.uploadedBy
+                    ? `${material.uploadedBy.firstName} ${material.uploadedBy.lastName}`.trim()
+                    : 'School staff',
+                courseName: material.offering?.course?.name || '',
+                available: Boolean(asset),
+                assetId: asset?._id || null,
+                fileName: asset?.originalName || null,
+                sizeBytes: asset?.sizeBytes || null,
+                visibility: material.visibility,
+                createdAt: material.createdAt
+            };
+        });
         return res.status(200).json({ resources });
     } catch (error) {
         console.error("Error getting library resources:", error);
