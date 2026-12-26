@@ -96,6 +96,8 @@ app.use('/api/lms', lmsRoutes);
 app.use('/api/files', filesRoutes);
 app.use('/api/payments', paymentsRoutes);
 app.use('/api/exams', examsRoutes);
+app.use('/api/platform', require('./src/routes/platform.routes.js'));
+app.use('/api/helpdesk', require('./src/routes/helpdesk.routes.js'));
 
 app.use(express.static(path.join(__dirname, 'frontend')));
 

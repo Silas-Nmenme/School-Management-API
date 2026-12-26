@@ -9,6 +9,8 @@ const Payment = require('../models/payment.schema');
 const mongoose = require('mongoose');
 
 const { getEmailService } = require('../emails/service');
+const { Plan } = require('../models/platform.schema');
+const { audit } = require('../services/platform.service');
 
 const portalUrlFor = (slug) => {
   const base = String(process.env.FRONTEND_URL || 'https://myedvora.vercel.app').split(',')[0].trim().replace(/\/$/, '');
@@ -91,13 +93,15 @@ const registerTenant = async (req, res) => {
       status: 'pending'
     });
 
-    const trialEndsAt = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000);
+    const trialPlan = await Plan.findOne({ key: 'trial' });
+    const trialEndsAt = new Date(Date.now() + (trialPlan?.trialDays ?? 30) * 24 * 60 * 60 * 1000);
     await Subscription.create({
       tenant: tenant._id,
       plan: 'trial',
       status: 'trial',
       trialEndsAt,
-      currentPeriodEndsAt: trialEndsAt
+      currentPeriodEndsAt: trialEndsAt,
+      ...(trialPlan && { limits: { students: trialPlan.studentLimit } })
     });
 
     if (wantsAdmin) {
@@ -183,7 +187,7 @@ const getPlatformStats = async (req, res) => {
 
 const listTenants = async (req, res) => {
   try {
-    const allowedStatuses = ['pending', 'active', 'suspended', 'deactivated'];
+    const allowedStatuses = ['pending', 'active', 'suspended', 'deactivated', 'rejected'];
     const status = String(req.query.status || '').trim();
     if (status && status !== 'all' && !allowedStatuses.includes(status)) {
       return res.status(400).json({ success: false, message: 'Invalid school status filter' });
@@ -201,6 +205,15 @@ const listTenants = async (req, res) => {
       const escaped = search.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
       const match = new RegExp(escaped, 'i');
       filter.$or = [{ name: match }, { slug: match }, { contactEmail: match }];
+    }
+    const plan = String(req.query.plan || '');
+    const billing = String(req.query.billing || '');
+    if (plan || billing) {
+      const subFilter = {};
+      if (plan) subFilter.plan = plan;
+      if (billing === 'overdue') Object.assign(subFilter, require('./platform.controller').overdueFilter());
+      else if (billing) subFilter.status = billing;
+      filter._id = { $in: await Subscription.distinct('tenant', subFilter) };
     }
     const [tenants, total] = await Promise.all([
       Tenant.find(filter).sort({ createdAt: -1, _id: -1 }).skip((page - 1) * safeLimit).limit(safeLimit).lean(),
@@ -242,38 +255,6 @@ const getPlatformTenant = async (req, res) => {
   } catch (error) {
     console.error('Platform school detail error:', error);
     res.status(500).json({ success: false, message: 'Failed to load school details' });
-  }
-};
-
-const updateTenantStatus = async (req, res) => {
-  try {
-    const { tenantId } = req.params;
-    const { status } = req.body || {};
-    const allowed = ['pending', 'active', 'suspended', 'deactivated'];
-    if (!allowed.includes(status)) {
-      return res.status(400).json({ success: false, message: 'Invalid tenant status' });
-    }
-    if (!mongoose.isValidObjectId(tenantId)) {
-      return res.status(400).json({ success: false, message: 'Invalid school ID' });
-    }
-
-    const tenant = await Tenant.findByIdAndUpdate(
-      tenantId,
-      { status },
-      { new: true, runValidators: true }
-    );
-    if (!tenant) {
-      return res.status(404).json({ success: false, message: 'School not found' });
-    }
-
-    if (status === 'active') {
-      await mailSchool(tenant, 'Your school portal is active', 'Your school has been approved. Sign in as administrator to finish setting up.');
-    }
-
-    res.status(200).json({ success: true, tenant });
-  } catch (error) {
-    console.error('Tenant status error:', error);
-    res.status(500).json({ success: false, message: 'Failed to update school status' });
   }
 };
 
@@ -331,6 +312,8 @@ const provisionSchoolAdmin = async (req, res) => {
       role: 'school_admin',
       permissions
     });
+
+    await audit(req, 'school.admin_provision', tenant._id, `${tenant.name}: administrator ${email} created`);
 
     res.status(201).json({
       success: true,
@@ -430,6 +413,8 @@ const updateTenantSubscription = async (req, res) => {
       { new: true, runValidators: true, upsert: true, setDefaultsOnInsert: true }
     );
 
+    await audit(req, 'subscription.update', tenantId, `Changed: ${Object.keys(updates).join(', ')}`);
+
     res.status(200).json({ success: true, subscription });
   } catch (error) {
     console.error('Subscription update error:', error);
@@ -465,7 +450,6 @@ module.exports = {
   registerTenant,
   listTenants,
   getPlatformTenant,
-  updateTenantStatus,
   provisionSchoolAdmin,
   getTenantSubscription,
   updateTenantSubscription,

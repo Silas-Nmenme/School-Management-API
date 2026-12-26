@@ -1,12 +1,12 @@
 const express = require('express');
-const { isAuthenticated, requireRole } = require('../middlewares/isAuth');
+const { requireSuperAdmin } = require('../middlewares/superadmin');
+const { legacyStatus } = require('../controller/platform.controller');
 const {
   getPublicTenant,
   registerTenant,
   listTenants,
   getPlatformTenant,
   getPlatformStats,
-  updateTenantStatus,
   provisionSchoolAdmin,
   getTenantSubscription,
   updateTenantSubscription,
@@ -18,45 +18,38 @@ const router = express.Router();
 router.post('/register', registerTenant);
 router.get(
   '/platform',
-  isAuthenticated,
-  requireRole('superadmin'),
+  requireSuperAdmin,
   listTenants
 );
-router.get('/platform/stats', isAuthenticated, requireRole('superadmin'), getPlatformStats);
+router.get('/platform/stats', requireSuperAdmin, getPlatformStats);
 router.get(
   '/platform/:tenantId',
-  isAuthenticated,
-  requireRole('superadmin'),
+  requireSuperAdmin,
   getPlatformTenant
 );
 router.patch(
   '/platform/:tenantId/status',
-  isAuthenticated,
-  requireRole('superadmin'),
-  updateTenantStatus
+  requireSuperAdmin,
+  legacyStatus
 );
 router.post(
   '/platform/:tenantId/admin',
-  isAuthenticated,
-  requireRole('superadmin'),
+  requireSuperAdmin,
   provisionSchoolAdmin
 );
 router.get(
   '/platform/:tenantId/subscription',
-  isAuthenticated,
-  requireRole('superadmin'),
+  requireSuperAdmin,
   getTenantSubscription
 );
 router.patch(
   '/platform/:tenantId/subscription',
-  isAuthenticated,
-  requireRole('superadmin'),
+  requireSuperAdmin,
   updateTenantSubscription
 );
 router.get(
   '/platform/:tenantId/memberships',
-  isAuthenticated,
-  requireRole('superadmin'),
+  requireSuperAdmin,
   listTenantMemberships
 );
 

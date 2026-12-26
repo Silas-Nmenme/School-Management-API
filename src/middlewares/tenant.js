@@ -29,7 +29,7 @@ const extractTenantSlug = (req) => {
 
 const resolveTenant = async (req, res, next) => {
   // Registration, status lookup and platform routes must work for schools that are not active yet
-  if (req.path.startsWith('/api/tenants') || req.path === '/api/health') return next();
+  if (req.path.startsWith('/api/tenants') || req.path === '/api/health' || req.path.startsWith('/api/platform/')) return next();
   try {
     const slug = extractTenantSlug(req);
     if (!slug) {

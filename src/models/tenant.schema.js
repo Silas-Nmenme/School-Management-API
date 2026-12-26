@@ -50,10 +50,11 @@ const tenantSchema = new mongoose.Schema({
   },
   status: {
     type: String,
-    enum: ['pending', 'active', 'suspended', 'deactivated'],
+    enum: ['pending', 'active', 'suspended', 'deactivated', 'rejected'],
     default: 'pending',
     index: true
   },
+  statusReason: { type: String, trim: true, default: '' },
   customDomains: [{
     type: String,
     lowercase: true,

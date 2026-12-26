@@ -5,7 +5,7 @@
   const routes = new Set([
     'home', 'school-register', 'login', 'register', 'reset', 'track', 'change-password',
     'platform', 'admin', 'staff', 'student', 'academics', 'lms', 'library', 'exams', 'payments', 'applications',
-    'setup', 'people', 'catalogue', 'requests', 'settings', 'reports', 'profile', 'contact', 'visit', 'support', 'files'
+    'console', 'helpdesk', 'setup', 'people', 'catalogue', 'requests', 'settings', 'reports', 'profile', 'contact', 'visit', 'support', 'files'
   ]);
 
   const state = {
@@ -163,6 +163,8 @@
 
   function sidebar(items, roleLabel) {
     const role = getRole();
+    if (role === 'superadmin') items = [...items, { route: 'console', icon: '▤', label: 'Console' }];
+    if (role === 'admin') items = [...items, { route: 'helpdesk', icon: '✉', label: 'Platform help' }];
     const name = localStorage.getItem('userEmail') || roleLabel || 'Account';
     return `<aside class="sidebar" id="sidebar">
       <a class="brand" href="${brandHref()}"><span class="brand-mark">${escapeHtml((brandName()).slice(0, 1).toUpperCase())}</span><span>${escapeHtml(brandName())}</span></a>
@@ -363,7 +365,7 @@
 
   async function renderPlatform() {
     if (!isAuthenticated(['superadmin'])) return navigate('login');
-    const content = `<div class="welcome-row"><div><div class="eyebrow">Platform</div><h2>Institution network</h2><p>Review school onboarding, subscriptions, and account access across the platform.</p></div><button class="btn btn-primary" data-action="refresh-platform">Refresh</button></div><div id="platform-content"></div><section class="panel"><div class="panel-header"><h3>Registered schools</h3><span id="platform-school-count" class="muted"></span></div><div class="toolbar" style="padding:14px"><input id="platform-school-search" type="search" placeholder="Search school, portal ID, or email" aria-label="Search schools"><select id="platform-school-status" aria-label="Filter schools by status"><option value="all">All statuses</option><option value="pending">Pending</option><option value="active">Active</option><option value="suspended">Suspended</option><option value="deactivated">Deactivated</option></select></div><div id="platform-schools" class="table-wrap"><div class="skeleton"></div></div></section>`;
+    const content = `<div class="welcome-row"><div><div class="eyebrow">Platform</div><h2>Institution network</h2><p>Review school onboarding, subscriptions, and account access across the platform.</p></div><button class="btn btn-primary" data-action="refresh-platform">Refresh</button></div><div id="platform-content"></div><section class="panel"><div class="panel-header"><h3>Registered schools</h3><span id="platform-school-count" class="muted"></span></div><div class="toolbar" style="padding:14px"><input id="platform-school-search" type="search" placeholder="Search school, portal ID, or email" aria-label="Search schools"><select id="platform-school-status" aria-label="Filter schools by status"><option value="all">All statuses</option><option value="pending">Pending</option><option value="active">Active</option><option value="suspended">Suspended</option><option value="deactivated">Deactivated</option><option value="rejected">Rejected</option></select><select id="platform-school-plan" aria-label="Filter schools by plan"><option value="">All plans</option><option value="trial">Trial</option><option value="basic">Basic</option><option value="standard">Standard</option><option value="premium">Premium</option><option value="enterprise">Enterprise</option></select><select id="platform-school-billing" aria-label="Filter schools by billing"><option value="">Any billing state</option><option value="overdue">Overdue</option><option value="active">Paid and active</option><option value="trial">On trial</option></select></div><div id="platform-schools" class="table-wrap"><div class="skeleton"></div></div></section>`;
     app.innerHTML = shell('Platform administration', 'Super administrator', [
       { route: 'platform', icon: '◎', label: 'Schools' },
       { route: 'applications', icon: '▧', label: 'Global applications' }
@@ -379,6 +381,10 @@
       state.platformPage = 1;
       loadPlatform();
     });
+    ['platform-school-plan', 'platform-school-billing'].forEach(id => document.getElementById(id).addEventListener('change', () => {
+      state.platformPage = 1;
+      loadPlatform();
+    }));
     await loadPlatform();
   }
 
@@ -392,7 +398,9 @@
         page: String(state.platformPage),
         limit: '25',
         search: document.getElementById('platform-school-search')?.value.trim() || '',
-        status: document.getElementById('platform-school-status')?.value || 'all'
+        status: document.getElementById('platform-school-status')?.value || 'all',
+        plan: document.getElementById('platform-school-plan')?.value || '',
+        billing: document.getElementById('platform-school-billing')?.value || ''
       });
       const [data] = await Promise.all([
         SchoolApi.request(`/tenants/platform?${query}`),
@@ -419,7 +427,7 @@
     const pagination = state.platformPagination;
     const count = document.getElementById('platform-school-count');
     if (count) count.textContent = `${pagination.total || 0} institutions`;
-    const table = tenants.length ? `<div class="table-wrap"><table><thead><tr><th>Institution</th><th>Identifier</th><th>Status</th><th>Actions</th></tr></thead><tbody>${tenants.map(t => `<tr><td><button type="button" class="link-button" data-platform-school="${escapeHtml(t._id)}">${escapeHtml(t.name)}</button><br><span class="muted">${escapeHtml(t.contactEmail || '')}</span></td><td><code>${escapeHtml(t.slug)}</code></td><td>${statusBadge(t.status)}</td><td><div class="toolbar-actions">${t.status === 'active' ? `<button class="btn btn-sm btn-secondary" data-tenant-status="${escapeHtml(t._id)}" data-status="suspended">Suspend</button><button class="btn btn-sm btn-outline" data-tenant-status="${escapeHtml(t._id)}" data-status="deactivated">Deactivate</button>` : `<button class="btn btn-sm btn-secondary" data-tenant-status="${escapeHtml(t._id)}" data-status="active">${t.status === 'pending' ? 'Approve' : 'Reactivate'}</button>`}<button class="btn btn-sm btn-outline" data-provision="${escapeHtml(t._id)}">Provision admin</button><button class="btn btn-sm btn-outline" data-tenant-subscription="${escapeHtml(t._id)}">Subscription</button><button class="btn btn-sm btn-outline" data-tenant-memberships="${escapeHtml(t._id)}">Members</button></div></td></tr>`).join('')}</tbody></table></div>` : `<div class="empty"><div><div class="empty-icon">◎</div>${pagination.total ? 'No schools on this page.' : 'No schools match these filters.'}</div></div>`;
+    const table = tenants.length ? `<div class="table-wrap"><table><thead><tr><th>Institution</th><th>Identifier</th><th>Status</th><th>Actions</th></tr></thead><tbody>${tenants.map(t => `<tr><td><button type="button" class="link-button" data-platform-school="${escapeHtml(t._id)}">${escapeHtml(t.name)}</button><br><span class="muted">${escapeHtml(t.contactEmail || '')}</span></td><td><code>${escapeHtml(t.slug)}</code></td><td>${statusBadge(t.status)}</td><td><div class="toolbar-actions">${t.status === 'pending' ? `<button class="btn btn-sm btn-outline" data-tenant-status="${escapeHtml(t._id)}" data-status="rejected">Reject</button>` : ''}${t.status === 'active' ? `<button class="btn btn-sm btn-secondary" data-tenant-status="${escapeHtml(t._id)}" data-status="suspended">Suspend</button><button class="btn btn-sm btn-outline" data-tenant-status="${escapeHtml(t._id)}" data-status="deactivated">Deactivate</button>` : `<button class="btn btn-sm btn-secondary" data-tenant-status="${escapeHtml(t._id)}" data-status="active">${t.status === 'pending' ? 'Approve' : 'Reactivate'}</button>`}<button class="btn btn-sm btn-outline" data-provision="${escapeHtml(t._id)}">Provision admin</button><button class="btn btn-sm btn-outline" data-tenant-subscription="${escapeHtml(t._id)}">Subscription</button><button class="btn btn-sm btn-outline" data-tenant-memberships="${escapeHtml(t._id)}">Members</button></div></td></tr>`).join('')}</tbody></table></div>` : `<div class="empty"><div><div class="empty-icon">◎</div>${pagination.total ? 'No schools on this page.' : 'No schools match these filters.'}</div></div>`;
     const pages = pagination.pages || 0;
     const pager = pages > 1 ? `<div class="toolbar-actions" style="justify-content:flex-end;padding:12px"><button class="btn btn-sm btn-outline" data-platform-page="${pagination.page - 1}" ${pagination.page <= 1 ? 'disabled' : ''}>Previous</button><span class="muted">Page ${pagination.page} of ${pages}</span><button class="btn btn-sm btn-outline" data-platform-page="${pagination.page + 1}" ${pagination.page >= pages ? 'disabled' : ''}>Next</button></div>` : '';
     target.innerHTML = table + pager;
@@ -427,9 +435,11 @@
 
   async function updateTenantStatus(id, status) {
     if (status === 'deactivated' && !window.confirm('Deactivate this school portal? It will no longer be accessible to its users.')) return;
+    const current = state.platformTenants.find(t => String(t._id) === String(id))?.status;
+    const action = status === 'active' ? (['suspended', 'deactivated'].includes(current) ? 'reactivate' : 'approve')
+      : { suspended: 'suspend', deactivated: 'deactivate', rejected: 'reject' }[status];
     try {
-      await SchoolApi.request(`/tenants/platform/${id}/status`, { method: 'PATCH', body: JSON.stringify({ status }) });
-      toast(`School ${status}`);
+      if (!await window.EdvoraConsole.act(id, action)) return;
       state.platformPage = 1;
       await loadPlatform();
     } catch (error) { toast(error.message, 'error'); }
@@ -464,7 +474,7 @@
       const body = rows.map(([label, value]) => `<div class="field"><span class="field-label">${escapeHtml(label)}</span><strong>${escapeHtml(value || '—')}</strong></div>`).join('');
       const portalUrl = `${location.origin}${location.pathname}?school=${encodeURIComponent(school.slug || '')}#/login`;
       const modalBody = document.querySelector('.modal-backdrop .modal-body');
-      if (modalBody) modalBody.innerHTML = `<div class="form-grid">${body}</div><p style="margin-top:16px"><a href="${escapeHtml(portalUrl)}" target="_blank" rel="noopener">Open school portal</a></p>`;
+      if (modalBody) modalBody.innerHTML = `<div class="form-grid">${body}</div><p style="margin-top:16px"><a href="#/console?tab=school&id=${escapeHtml(school._id)}" data-close-modal>Full details, users and payments</a></p><p><a href="${escapeHtml(portalUrl)}" target="_blank" rel="noopener">Open school portal</a></p>`;
     } catch (error) {
       const modalBody = document.querySelector('.modal-backdrop .modal-body');
       if (modalBody) modalBody.innerHTML = `<div class="platform-alert">${escapeHtml(error.message)}</div>`;
@@ -817,6 +827,8 @@
       case 'reset': renderReset(); break;
       case 'track': renderTrack(); break;
       case 'platform': renderPlatform(); break;
+      case 'console':
+      case 'helpdesk': await window.EdvoraConsole.render(route); break;
       case 'admin': renderAdmin(); break;
       case 'staff': renderStaff(); break;
       case 'student': renderStudent(); break;
