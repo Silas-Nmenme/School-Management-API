@@ -11,6 +11,15 @@ router.post('/invoices', isAuthenticated, requireRole('admin', 'superadmin', 'fi
 router.get('/invoices', isAuthenticated, requireRole('admin', 'superadmin', 'finance', 'student'), requireActiveSubscription, listInvoices);
 router.get('/invoices/:invoiceId/receipt', isAuthenticated, requireRole('admin', 'superadmin', 'finance', 'student'), requireActiveSubscription, getReceipt);
 router.post('/invoices/:invoiceId/record', isAuthenticated, requireRole('admin', 'superadmin', 'finance'), requireActiveSubscription, recordPayment);
+const b = require('../controller/billing.controller');
+const { requireTenant } = require('../middlewares/tenant');
+const school = [isAuthenticated, requireTenant];
+router.get('/bank-account', ...school, requireRole('admin', 'finance', 'student'), b.getSchoolBank);
+router.put('/bank-account', ...school, requireRole('admin'), b.saveSchoolBank);
+router.post('/invoices/:invoiceId/transfer', ...school, requireRole('student'), requireActiveSubscription, b.submitTransfer);
+router.get('/transfers', ...school, requireRole('admin', 'finance', 'student'), requireActiveSubscription, b.listTransfers);
+router.post('/transfers/:id/:decision', ...school, requireRole('admin', 'finance'), requireActiveSubscription, b.reviewTransfer);
+
 router.post('/initialize', isAuthenticated, requireRole('admin', 'superadmin', 'finance', 'student'), requireActiveSubscription, initializePayment);
 
 module.exports = router;

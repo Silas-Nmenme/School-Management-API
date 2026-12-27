@@ -54,6 +54,8 @@ const tenantSchema = new mongoose.Schema({
     default: 'pending',
     index: true
   },
+  // Shown to students on their invoices. Never returned by the public school lookup.
+  bankAccount: { bankName: String, accountName: String, accountNumber: String },
   statusReason: { type: String, trim: true, default: '' },
   customDomains: [{
     type: String,

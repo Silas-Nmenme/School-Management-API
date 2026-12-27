@@ -5,6 +5,8 @@ const Student = require('../models/student.schema');
 const { tenantFilter } = require('../middlewares/tenant');
 const { getInvoiceBalance } = require('../services/invoice-balance');
 
+const { emailStudent, money } = require('../services/student-mail');
+
 const createInvoice = async (req, res) => {
   try {
     const { student, description, currency = 'NGN', amountMinor, dueAt } = req.body;
@@ -67,8 +69,8 @@ const getReceipt = async (req, res) => {
     const invoice = await Invoice.findOne(query).populate('student', 'Firstname Lastname studentId email phone').lean();
     if (!invoice) return res.status(404).json({ success: false, message: 'Invoice not found' });
     const payments = await Payment.find(tenantFilter(req, { invoice: invoice._id, status: 'successful' })).sort({ paidAt: -1 }).select('-providerResponse').lean();
-    const { name, logoUrl, address, contactEmail, contactPhone } = req.tenant;
-    res.status(200).json({ success: true, invoice, payments, school: { name, logoUrl, address, contactEmail, contactPhone } });
+    const { name, logoUrl, address, contactEmail, contactPhone, bankAccount } = req.tenant;
+    res.status(200).json({ success: true, invoice, payments, school: { name, logoUrl, address, contactEmail, contactPhone, bankAccount } });
   } catch (error) {
     console.error('Receipt error:', error);
     res.status(500).json({ success: false, message: 'Failed to load receipt' });
@@ -91,7 +93,9 @@ const recordPayment = async (req, res) => {
     invoice.status = paid + amount === invoice.amountMinor ? 'paid' : 'partially_paid';
     if (invoice.status === 'paid') invoice.paidAt = new Date();
     await invoice.save();
-    res.status(201).json({ success: true });
+    const emailSent = await emailStudent(invoice.student, 'School fees payment confirmed',
+      `Your payment of ${money(invoice.currency, amount)} for ${invoice.description} (invoice ${invoice.invoiceNumber}) has been confirmed.`);
+    res.status(201).json({ success: true, emailSent });
   } catch (error) {
     console.error('Record payment error:', error);
     res.status(error.code === 11000 ? 409 : 500).json({ success: false, message: error.code === 11000 ? 'That reference is already recorded' : 'Failed to record payment' });

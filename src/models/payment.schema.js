@@ -15,9 +15,15 @@ const paymentSchema = new mongoose.Schema({
     index: true
   },
   providerResponse: { type: mongoose.Schema.Types.Mixed, default: null },
-  paidAt: { type: Date, default: null }
+  paidAt: { type: Date, default: null },
+  transfer: { payerName: String, paidOn: Date },
+  rejectionReason: String,
+  reviewedBy: String
 }, { timestamps: true, versionKey: false });
 
 paymentSchema.index({ tenant: 1, provider: 1, providerReference: 1 }, { unique: true });
+
+// Only one transfer can wait for confirmation on an invoice at a time
+paymentSchema.index({ invoice: 1 }, { unique: true, partialFilterExpression: { provider: 'bank_transfer', status: 'pending' } });
 
 module.exports = mongoose.model('Payment', paymentSchema);

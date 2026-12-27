@@ -17,4 +17,10 @@ router.patch('/tickets/:id', c.updateTicket);
 router.get('/announcements', c.listAnnouncements);
 router.post('/announcements', c.announce);
 router.get('/audit', c.listAudit);
+
+const b = require('../controller/billing.controller');
+router.get('/bank-account', b.getPlatformBank);
+router.put('/bank-account', b.savePlatformBank);
+router.get('/transfers', b.listPlanTransfers);
+router.post('/transfers/:id/:decision', b.reviewPlanTransfer);
 module.exports = router;

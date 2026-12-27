@@ -51,7 +51,26 @@ const audit = new Schema({
   ip: String
 }, opts);
 
+const planTransfer = new Schema({
+  tenant: { ...tenantRef, required: true },
+  plan: { type: String, required: true },
+  months: { type: Number, required: true },
+  amountMinor: { type: Number, required: true },
+  payerName: { type: String, required: true, maxlength: 100 },
+  reference: { type: String, required: true, unique: true, maxlength: 100 },
+  status: { type: String, enum: ['pending', 'confirmed', 'rejected'], default: 'pending' },
+  rejectionReason: String
+}, opts);
+planTransfer.index({ tenant: 1 }, { unique: true, partialFilterExpression: { status: 'pending' } });
+
+const platformSetting = new Schema({
+  key: { type: String, unique: true, default: 'main' },
+  bankAccount: { bankName: String, accountName: String, accountNumber: String }
+}, opts);
+
 module.exports = {
+  PlanTransfer: model('PlanTransfer', planTransfer),
+  PlatformSetting: model('PlatformSetting', platformSetting),
   Plan: model('Plan', plan),
   PlatformPayment: model('PlatformPayment', platformPayment),
   PlatformTicket: model('PlatformTicket', ticket),

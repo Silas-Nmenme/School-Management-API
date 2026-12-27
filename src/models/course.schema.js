@@ -93,6 +93,8 @@ const courseSchema = new mongoose.Schema({
     default: [],
     enum: ['MONDAY', 'TUESDAY', 'WEDNESDAY', 'THURSDAY', 'FRIDAY', 'SATURDAY', 'SUNDAY']
   },
+  // Created by the sample curriculum generator; does not count against the plan's course limit
+  seeded: { type: Boolean, default: false },
   isActive: {
     type: Boolean,
     default: true

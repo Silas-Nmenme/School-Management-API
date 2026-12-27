@@ -5,7 +5,7 @@
   const routes = new Set([
     'home', 'school-register', 'login', 'register', 'reset', 'track', 'change-password',
     'platform', 'admin', 'staff', 'student', 'academics', 'lms', 'library', 'exams', 'payments', 'applications',
-    'console', 'helpdesk', 'setup', 'people', 'catalogue', 'requests', 'settings', 'reports', 'profile', 'contact', 'visit', 'support', 'files'
+    'console', 'helpdesk', 'billing', 'setup', 'people', 'catalogue', 'requests', 'settings', 'reports', 'profile', 'contact', 'visit', 'support', 'files'
   ]);
 
   const state = {
@@ -164,7 +164,7 @@
   function sidebar(items, roleLabel) {
     const role = getRole();
     if (role === 'superadmin') items = [...items, { route: 'console', icon: '▤', label: 'Console' }];
-    if (role === 'admin') items = [...items, { route: 'helpdesk', icon: '✉', label: 'Platform help' }];
+    if (role === 'admin') items = [...items, { route: 'billing', icon: '₦', label: 'Plan and billing' }, { route: 'helpdesk', icon: '✉', label: 'Platform help' }];
     const name = localStorage.getItem('userEmail') || roleLabel || 'Account';
     return `<aside class="sidebar" id="sidebar">
       <a class="brand" href="${brandHref()}"><span class="brand-mark">${escapeHtml((brandName()).slice(0, 1).toUpperCase())}</span><span>${escapeHtml(brandName())}</span></a>
@@ -518,6 +518,7 @@
     try {
       const data = await SchoolApi.request('/admin/dashboard/overview');
       app.querySelector('#admin-content').innerHTML = `<div class="welcome-row"><div><div class="eyebrow">Management overview</div><h2>Good ${new Date().getHours() < 12 ? 'morning' : 'afternoon'}.</h2><p>Monitor your institution’s admissions, teaching, examinations, and fees.</p></div><button class="btn btn-primary" data-action="open-user-modal">Add student or staff</button></div><div class="metric-grid">${metricCard('Students', data.totalStudents, 'ST')}${metricCard('Active courses', data.activeCourses, 'CO')}${metricCard('Staff members', data.staffMembers, 'SF')}${metricCard('Pending applications', data.pendingApplications, 'AP')}${metricCard('Course requests to review', data.pendingCourseRegistrations, 'CR')}${metricCard('Open fee invoices', data.openInvoices, '₦')}${metricCard('Upcoming examinations', data.upcomingExams, 'EX')}</div><div class="dashboard-grid"><div class="panel"><div class="panel-header"><h3>Recent applications</h3><button class="btn btn-sm btn-secondary" data-route="applications">View all</button></div><div class="table-wrap">${applicationsTable(data.recentApplications || [])}</div></div><div class="panel"><div class="panel-header"><h3>Operational summary</h3></div><div class="panel-body"><p><strong>${data.totalApplications}</strong> applications received</p><p><strong>${data.pendingCourseRegistrations}</strong> course registration requests need review.</p><p><strong>${data.openInvoices}</strong> invoices remain open.</p><div class="toolbar-actions"><button class="btn btn-sm btn-outline" data-route="academics">Review course requests</button><button class="btn btn-sm btn-outline" data-route="payments">Open finance</button></div></div></div></div>`;
+      window.EdvoraBilling.overview();
     } catch (error) {
       app.querySelector('#admin-content').innerHTML = `<div class="empty"><div><div class="empty-icon">!</div>${escapeHtml(error.message)}</div></div>`;
     }
@@ -609,6 +610,7 @@
       const feeSummary = Object.entries(outstandingByCurrency).map(([currency, amount]) => `<p><strong>${escapeHtml(currency)} ${(amount / 100).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</strong> outstanding across ${openInvoices.filter(invoice => invoice.currency === currency).length} invoice(s)</p>`).join('') || '<p class="muted">No fees are currently due.</p>';
       const sectionError = result => result.status === 'rejected' ? `<p class="muted">${escapeHtml(result.reason.message)}</p>` : '';
       app.querySelector('#student-content').innerHTML = `<div class="welcome-row"><div><div class="eyebrow">${escapeHtml(state.tenant?.name || 'School portal')} · Student portal</div><h2>Welcome, ${escapeHtml(`${p.Firstname || ''} ${p.Lastname || ''}`.trim() || 'Student')}.</h2><p>Student ID ${escapeHtml(p.studentId || '-')} · ${escapeHtml(admission?.admissionLevel || p.currentLevel || 'Level not assigned')} · ${escapeHtml(admission?.course || 'Academic account')}</p></div><div class="toolbar-actions"><button class="btn btn-primary" data-route="academics">Browse my courses</button><button class="btn btn-outline" data-route="payments">Pay school fees</button></div></div><section class="panel"><div class="panel-header"><h3>Admission record</h3><span class="status ${admission ? 'active' : 'pending'}">${admission ? 'Accepted' : 'Needs review'}</span></div><div class="panel-body"><p>${escapeHtml(admissionText)}</p></div></section><div class="metric-grid">${metricCard('Registered courses', enrolled.length, 'CO')}${metricCard('Requests awaiting approval', pending.length, 'CR')}${metricCard('Eligible examinations', exams.length, 'EX')}${metricCard('Published results', publishedResults.length, 'GR')}${metricCard('Open fee invoices', openInvoices.length, '₦')}</div><div class="dashboard-grid"><section class="panel"><div class="panel-header"><h3>Course registrations</h3><button class="btn btn-sm btn-secondary" data-route="academics">View catalogue</button></div><div class="table-wrap">${courseRows}${sectionError(registrationResult)}</div></section><section class="panel"><div class="panel-header"><h3>Fees and balances</h3><button class="btn btn-sm btn-secondary" data-route="payments">View invoices</button></div><div class="panel-body">${feeSummary}${sectionError(invoicesResult)}</div></section><section class="panel"><div class="panel-header"><h3>Upcoming examinations</h3><button class="btn btn-sm btn-secondary" data-route="exams">Open exams</button></div><div class="table-wrap">${examRows}${sectionError(examsResult)}</div></section><section class="panel"><div class="panel-header"><h3>Recent grades</h3></div><div class="table-wrap">${gradesTable(grades)}</div>${sectionError(gradesResult)}</section></div><div class="panel" style="margin-top:16px"><div class="panel-header"><h3>Recent activity</h3></div><div class="panel-body">${activity.length ? activity.slice(-8).reverse().map(item => `<p><strong>${escapeHtml(item.action)}</strong><br><span class="muted">${escapeHtml(item.timestamp ? new Date(item.timestamp).toLocaleString() : '')} ${escapeHtml(item.details || '')}</span></p>`).join('') : '<div class="empty"><div>No recent activity.</div></div>'}${sectionError(activityResult)}</div></div>`;
+      window.EdvoraBilling.dashboard();
     } catch (error) { app.querySelector('#student-content').innerHTML = `<div class="empty"><div><div class="empty-icon">!</div>${escapeHtml(error.message)}</div></div>`; }
   }
 
@@ -829,6 +831,7 @@
       case 'platform': renderPlatform(); break;
       case 'console':
       case 'helpdesk': await window.EdvoraConsole.render(route); break;
+      case 'billing': await window.EdvoraBilling.billing(); break;
       case 'admin': renderAdmin(); break;
       case 'staff': renderStaff(); break;
       case 'student': renderStudent(); break;
@@ -939,7 +942,7 @@
             invoiceId: payInvoice.dataset.payInvoice,
             provider: 'paystack',
             email,
-            callbackUrl: `${location.origin}${location.pathname}#/payments`
+            callbackUrl: `${location.origin}${location.pathname}?school=${encodeURIComponent(SchoolApi.getTenantSlug() || '')}#/student`
           })
         });
         if (payment.checkoutUrl) location.href = payment.checkoutUrl;

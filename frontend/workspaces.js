@@ -437,7 +437,7 @@
         <section class="panel"><div class="panel-header"><h3>Programme</h3></div><div class="panel-body"><form id="programme-form"><div class="form-grid">${selectField('Faculty', 'faculty', optionRows(state.faculties, '_id', 'name'), true)}${selectField('Department', 'department', optionRows(state.departments, '_id', 'name'), true)}${field('Programme name', 'name', { required: true })}${field('Code', 'code', { required: true })}${selectField('Level', 'level', ['diploma','undergraduate','postgraduate','masters','doctoral'].map(value => ({ value, label: value })), true)}${field('Duration (semesters)', 'durationSemesters', { type: 'number', min: 1, required: true })}</div><div class="form-actions"><button class="btn btn-primary" type="submit">Create programme</button></div></form></div></section>
       </div>` : ''}
       ${role() === 'student' ? `<section class="panel" style="margin-top:16px"><div class="panel-header"><div><h3>Curriculum for your level</h3><span class="muted">Core and elective course requirements</span></div></div><div id="student-curriculum-list" class="table-wrap"><div class="skeleton"></div></div></section>` : ''}
-      <section class="panel" style="margin-top:16px"><div class="panel-header"><h3>Course offering</h3></div>${isAdmin() ? `<div class="panel-body"><form id="academic-offering-form"><div class="form-grid">${selectField('Course', 'course', optionRows(state.courses, '_id', item => `${item.courseId} — ${item.name}`), true)}${selectField('Programme', 'programme', optionRows(state.programmes, '_id', item => `${item.code} — ${item.name}`), true)}${selectField('Session', 'academicSession', optionRows(state.sessions, '_id', item => `${item.code} — ${item.name}`), true)}${selectField('Semester', 'semester', optionRows(state.semesters, '_id', item => `${item.code} — ${item.name}`), true)}${selectField('Lecturer', 'lecturer', optionRows(state.staff, '_id', item => `${item.firstName} ${item.lastName}`))}${field('Capacity', 'capacity', { type: 'number', min: 1, required: true })}${selectField('Status', 'status', ['draft','open','closed','cancelled'].map(value => ({ value, label: value })), true)}</div><div class="form-actions"><button class="btn btn-primary" type="submit">Create offering</button></div></form></div>` : ''}<div id="offering-list" class="table-wrap"><div class="skeleton"></div></div></section>
+      <section class="panel" style="margin-top:16px"><div class="panel-header"><h3>Course offering</h3>${isAdmin() ? '<button class="btn btn-sm btn-secondary" data-seed-curriculum>Generate sample courses for all departments</button>' : ''}</div>${isAdmin() ? `<div class="panel-body"><form id="academic-offering-form"><div class="form-grid">${selectField('Course', 'course', optionRows(state.courses, '_id', item => `${item.courseId} — ${item.name}`), true)}${selectField('Programme', 'programme', optionRows(state.programmes, '_id', item => `${item.code} — ${item.name}`), true)}${selectField('Session', 'academicSession', optionRows(state.sessions, '_id', item => `${item.code} — ${item.name}`), true)}${selectField('Semester', 'semester', optionRows(state.semesters, '_id', item => `${item.code} — ${item.name}`), true)}${selectField('Lecturer', 'lecturer', optionRows(state.staff, '_id', item => `${item.firstName} ${item.lastName}`))}${field('Capacity', 'capacity', { type: 'number', min: 1, required: true })}${selectField('Status', 'status', ['draft','open','closed','cancelled'].map(value => ({ value, label: value })), true)}</div><div class="form-actions"><button class="btn btn-primary" type="submit">Create offering</button></div></form></div>` : ''}<div id="offering-list" class="table-wrap"><div class="skeleton"></div></div></section>
       ${role() === 'student' ? `<section class="panel" style="margin-top:16px"><div class="panel-header"><h3>My course registrations</h3><span class="muted">Requests require school approval</span></div><div id="student-course-registration-list" class="table-wrap"><div class="skeleton"></div></div></section>` : ''}
       <div class="dashboard-grid" style="margin-top:16px"><section class="panel"><div class="panel-header"><h3>Sessions and semesters</h3></div><div id="academic-calendar-list" class="table-wrap"></div></section><section class="panel"><div class="panel-header"><h3>Programmes</h3></div><div id="programme-list" class="table-wrap"></div></section></div>
       ${manager ? `<section class="panel" style="margin-top:16px"><div class="panel-header"><h3>Course registrations</h3></div><div id="registration-list" class="table-wrap"></div></section>` : ''}`;
@@ -649,10 +649,11 @@
         value: student._id,
         label: `${student.Firstname || ''} ${student.Lastname || ''} · ${student.studentId || student.email}`.trim()
       }));
-      const content = `<div class="welcome-row"><div><div class="eyebrow">Finance</div><h2>Invoices and payments</h2><p>Issued student invoices can be paid online. NGN amounts use kobo; payment status is confirmed by the school’s payment provider.</p></div><button class="btn btn-outline" data-refresh-invoices>Refresh</button></div>
-        ${canCreate ? `<section class="panel"><div class="panel-header"><h3>Issue a student fee invoice</h3></div><div class="panel-body">${studentLoadError ? alertBox(studentLoadError, true) : ''}<form id="invoice-create-form"><div class="form-grid">${selectField('Student', 'student', studentOptions, true)}${field('Fee description', 'description', { required: true })}${field('Amount in minor units (kobo/cents)', 'amountMinor', { type: 'number', min: 1, required: true })}<div class="field"><label for="invoice-currency">Currency</label><select id="invoice-currency" name="currency" required><option value="NGN" selected>NGN</option><option value="USD">USD</option><option value="GBP">GBP</option><option value="EUR">EUR</option></select></div>${field('Due date (optional)', 'dueAt', { type: 'date' })}</div><div class="form-actions"><button class="btn btn-primary" type="submit" ${studentLoadError || !students.length ? 'disabled' : ''}>Issue invoice</button></div></form></div></section>` : ''}
+      const content = `<div class="welcome-row"><div><div class="eyebrow">Finance</div><h2>Invoices and payments</h2><p>Students can pay online or by bank transfer. Online payments confirm automatically; transfers are confirmed by the school.</p></div><button class="btn btn-outline" data-refresh-invoices>Refresh</button></div>
+        ${canCreate ? `<section class="panel"><div class="panel-header"><h3>Issue a student fee invoice</h3></div><div class="panel-body">${studentLoadError ? alertBox(studentLoadError, true) : ''}<form id="invoice-create-form"><div class="form-grid">${selectField('Student', 'student', studentOptions, true)}${field('Fee description', 'description', { required: true })}${field('Amount', 'amount', { type: 'number', min: 1, step: '0.01', required: true })}<div class="field"><label for="invoice-currency">Currency</label><select id="invoice-currency" name="currency" required><option value="NGN" selected>NGN</option><option value="USD">USD</option><option value="GBP">GBP</option><option value="EUR">EUR</option></select></div>${field('Due date (optional)', 'dueAt', { type: 'date' })}</div><div class="form-actions"><button class="btn btn-primary" type="submit" ${studentLoadError || !students.length ? 'disabled' : ''}>Issue invoice</button></div></form></div></section>` : ''}
         <section class="panel" style="margin-top:16px"><div class="panel-header"><h3>Invoice history</h3></div><div id="invoice-list" class="table-wrap"><div class="skeleton"></div></div></section>`;
       page('Finance', 'Invoices and payments', content);
+      window.EdvoraBilling.payments();
       await loadInvoices();
     }
 
@@ -664,7 +665,7 @@
         target.innerHTML = invoices.length ? `<table><thead><tr><th>Invoice</th><th>Description</th><th>Total</th><th>Paid</th><th>Balance</th><th>Due</th><th>Status</th><th>Action</th></tr></thead><tbody>${invoices.map(item => {
           const amount = (value) => `${h(item.currency)} ${(Number(value || 0) / 100).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
           const balance = Number(item.balanceMinor ?? item.amountMinor);
-          return `<tr><td>${h(item.invoiceNumber)}</td><td>${h(item.description)}</td><td>${amount(item.amountMinor)}</td><td>${amount(item.paidMinor)}</td><td><strong>${amount(balance)}</strong></td><td>${h(item.dueAt ? new Date(item.dueAt).toLocaleDateString() : '-')}</td><td>${status(item.status)}</td><td>${balance > 0 && ['issued','partially_paid','overdue'].includes(item.status) ? `<button class="btn btn-sm btn-primary" data-initialize-invoice="${h(item._id)}">Pay balance</button>` : ''} <button class="btn btn-sm btn-outline" data-receipt="${h(item._id)}">Receipt</button></td></tr>`;
+          return `<tr><td>${h(item.invoiceNumber)}</td><td>${h(item.description)}</td><td>${amount(item.amountMinor)}</td><td>${amount(item.paidMinor)}</td><td><strong>${amount(balance)}</strong></td><td>${h(item.dueAt ? new Date(item.dueAt).toLocaleDateString() : '-')}</td><td>${status(item.status)}</td><td>${balance > 0 && ['issued','partially_paid','overdue'].includes(item.status) ? `<button class="btn btn-sm btn-primary" data-initialize-invoice="${h(item._id)}">Pay balance</button>${role() === 'student' ? ` <button class="btn btn-sm btn-secondary" data-bl-pay="${h(item._id)}" data-balance="${balance}">Pay by transfer</button>` : ''}` : ''} <button class="btn btn-sm btn-outline" data-receipt="${h(item._id)}">Receipt</button></td></tr>`;
         }).join('')}</tbody></table>` : emptyTable([], 'No invoices found. Your school administrator or finance office must issue a student-specific invoice before payment is available.');
       } catch (error) {
         target.innerHTML = alertBox(error.message, true);
@@ -1205,6 +1206,17 @@
         openFormModal('Choose payment provider', 'invoice-payment-form', `<div class="form-grid">${selectField('Provider', 'provider', [{ value: 'paystack', label: 'Paystack' }, { value: 'flutterwave', label: 'Flutterwave' }], true)}${payerEmail}</div>`, { invoiceId: pay.dataset.initializeInvoice }, 'Continue to payment');
         return;
       }
+      const seed = event.target.closest('[data-seed-curriculum]');
+      if (seed) {
+        if (!window.confirm('Add sample courses for every department and level, and open them for registration in the current session? Existing courses are not changed.')) return;
+        seed.disabled = true;
+        try {
+          const d = await SchoolApi.request('/academics/seed-curriculum', { method: 'POST', body: '{}' });
+          SchoolApp.toast(`${d.coursesCreated} courses and ${d.offeringsCreated} offerings added for ${d.session}`);
+          await renderAcademics();
+        } catch (error) { SchoolApp.toast(error.message, 'error'); seed.disabled = false; }
+        return;
+      }
       const tenantSubscription = event.target.closest('[data-tenant-subscription]');
       if (tenantSubscription) return openPlatformSubscription(tenantSubscription.dataset.tenantSubscription);
       const tenantMembers = event.target.closest('[data-tenant-memberships]');
@@ -1460,6 +1472,8 @@
           data.amountMinor = Number(data.amountMinor);
           if (!data.dueAt) delete data.dueAt;
           if (!data.student) delete data.student;
+          data.amountMinor = Math.round(Number(data.amount) * 100);
+          delete data.amount;
           await SchoolApi.request('/payments/invoices', { method: 'POST', body: JSON.stringify(data) });
           SchoolApp.toast('Invoice issued');
           form.reset();
@@ -1499,7 +1513,7 @@
           const paymentRequest = {
             invoiceId: context.invoiceId,
             provider: data.provider,
-            callbackUrl: `${location.origin}${location.pathname}${location.search}#/payments`
+            callbackUrl: `${location.origin}${location.pathname}?school=${encodeURIComponent(SchoolApi.getTenantSlug() || '')}#/${role() === 'student' ? 'student' : 'payments'}`
           };
           if (data.email) paymentRequest.email = data.email;
           const payment = await SchoolApi.request('/payments/initialize', {

@@ -182,18 +182,23 @@ const recordPayment = handle(async (req) => {
   const method = String(b.method || '');
   if (!PlatformPayment.schema.path('method').enumValues.includes(method)) throw fail(400, 'Choose a payment method');
   const reference = text(b.reference, 100, 'Payment reference');
+  return applyPlanPayment(req, tenant, plan, months, Math.round(amount * 100), method, reference);
+});
+
+const applyPlanPayment = async (req, tenant, plan, months, amountMinor, method, reference) => {
   const sub = await Subscription.findOne({ tenant: tenant._id });
   // Renewing early keeps the days already paid for
   const start = sub?.status === 'active' && sub.currentPeriodEndsAt > new Date() ? sub.currentPeriodEndsAt : new Date();
   const end = addMonths(start, months);
-  const payment = await PlatformPayment.create({ tenant: tenant._id, plan: plan.key, amountMinor: Math.round(amount * 100), method, reference, months, periodStart: start, periodEnd: end });
+  const payment = await PlatformPayment.create({ tenant: tenant._id, plan: plan.key, amountMinor, method, reference, months, periodStart: start, periodEnd: end });
   await Subscription.findOneAndUpdate({ tenant: tenant._id },
     { plan: plan.key, status: 'active', currentPeriodEndsAt: end, 'limits.students': plan.studentLimit },
     { upsert: true, setDefaultsOnInsert: true });
-  await audit(req, 'payment.record', tenant._id, `${tenant.name}: NGN ${amount} for ${months} month(s) of ${plan.key}, ref ${reference}`);
-  const emailSent = await notify(tenant, 'Subscription payment received', `We received NGN ${amount}. Your ${plan.key} plan runs until ${end.toDateString()}.`);
+  const paid = `NGN ${(amountMinor / 100).toLocaleString('en-NG')}`;
+  await audit(req, 'payment.record', tenant._id, `${tenant.name}: ${paid} for ${months} month(s) of ${plan.key}, ref ${reference}`);
+  const emailSent = await notify(tenant, 'Subscription payment confirmed', `We received ${paid}. Your ${plan.key} plan runs until ${end.toDateString()}.`);
   return { payment, emailSent };
-});
+};
 
 const overdueFilter = (now = new Date()) => ({ $or: [
   { status: { $in: ['past_due', 'expired'] } },
@@ -267,4 +272,4 @@ const listAudit = handle(async (req) => {
   return paged(req, AuditLog, filter, (q) => q.populate('tenant', 'name'));
 });
 
-module.exports = { handle, fail, text, paged, charts, details, users, legacyStatus, listPlans, savePlan, extendTrial, recordPayment, overdue, remind, listTickets, updateTicket, listAnnouncements, announce, listAudit, overdueFilter };
+module.exports = { applyPlanPayment, school, whole, handle, fail, text, paged, charts, details, users, legacyStatus, listPlans, savePlan, extendTrial, recordPayment, overdue, remind, listTickets, updateTicket, listAnnouncements, announce, listAudit, overdueFilter };

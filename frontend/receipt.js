@@ -30,6 +30,7 @@
       <div class="rc-two"><div><h3>Student information</h3><div>${h(name)}</div><div>ID: ${h(student.studentId)}</div><div>${h(student.phone || student.email)}</div></div>
       <div><h3>Payment summary</h3><div>Total: ${money(invoice.amountMinor)}</div><div>Paid: <b>${money(paid)}</b></div><div>Balance: <b class="rc-no">${money(balance)}</b></div><div>Due: ${day(invoice.dueAt)}</div><div>Status: <b>${h(invoice.status.replace('_', ' ').toUpperCase())}</b></div></div></div>
       <h3>Fee</h3><table><tr><th>Description</th><th>Amount</th></tr><tr><td>${h(invoice.description)}</td><td>${money(invoice.amountMinor)}</td></tr></table>
+      ${balance > 0 && school.bankAccount?.accountNumber ? `<h3>Pay by bank transfer</h3><div>Bank: ${h(school.bankAccount.bankName)}<br>Account name: ${h(school.bankAccount.accountName)}<br>Account number: <b>${h(school.bankAccount.accountNumber)}</b></div>` : ''}
       <h3>Payment history</h3><table><tr><th>Date</th><th>Method</th><th>Reference</th><th>Amount</th></tr>${payments.map((p) => `<tr><td>${day(p.paidAt)}</td><td>${h(p.provider.replace('_', ' '))}</td><td>${h(p.providerReference)}</td><td>${money(p.amountMinor)}</td></tr>`).join('') || '<tr><td colspan="4">No payments yet</td></tr>'}</table>
     </article><aside class="rc-side">
       <button class="btn btn-primary" data-rc-print>Print / Save PDF</button>

@@ -54,7 +54,7 @@
           + (key === 'trial' ? field('Trial length (days)', 'trialDays', `type="number" min="0" max="365" required value="${p?.trialDays ?? 30}"`) : '')
           + '<label><input type="checkbox" name="applyToExisting"> Apply this student limit to schools already on the plan</label>', 'Save plan', `data-key="${key}"`));
       }).join('');
-      return panel('Overdue accounts', table(['School', 'Plan', 'Status', 'Ended', ''], od.items.filter((s) => s.tenant).map((s) => [
+      return await EdvoraBilling.platformSection() + panel('Overdue accounts', table(['School', 'Plan', 'Status', 'Ended', ''], od.items.filter((s) => s.tenant).map((s) => [
         link(`tab=school&id=${h(s.tenant._id)}`, h(s.tenant.name)), words(s.plan), words(s.status),
         day(s.status === 'trial' ? s.trialEndsAt : s.currentPeriodEndsAt),
         `<button class="btn btn-sm btn-secondary" data-sa-remind="${h(s.tenant._id)}">Email reminder</button>`]), 'No accounts are overdue.') + pager(od, 'overdue')) + planForms;

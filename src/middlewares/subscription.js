@@ -44,7 +44,7 @@ const requireActiveSubscription = async (req, res, next) => {
 };
 
 const requireFeature = (feature) => (req, res, next) => {
-  if (!req.subscription || req.subscription.features.includes(feature)) {
+  if (!req.subscription || !req.subscription.features?.length || req.subscription.features.includes(feature)) {
     return next();
   }
   return res.status(403).json({
@@ -72,7 +72,7 @@ const requireResourceLimit = (resource) => async (req, res, next) => {
     let current = 0;
     if (resource === 'students') current = await Student.countDocuments({ tenant: req.tenantId });
     if (resource === 'staff') current = await Staff.countDocuments({ tenant: req.tenantId });
-    if (resource === 'courses') current = await Course.countDocuments({ tenant: req.tenantId });
+    if (resource === 'courses') current = await Course.countDocuments({ tenant: req.tenantId, seeded: { $ne: true } });
 
     if (current >= limit) {
       return res.status(403).json({
