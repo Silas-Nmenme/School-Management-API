@@ -98,7 +98,7 @@ const createUploadUrl = async ({ tenantId, purpose, originalName, mimeType }) =>
 
 const confirmCloudinaryUpload = async (key, resourceType) => {
   configureCloudinary();
-  const resource = await cloudinary.api.resource(key, {
+  const resource = await cloudinary.api.resource(key, undefined, {
     resource_type: resourceType,
     type: 'private'
   });

@@ -79,6 +79,7 @@ const confirmUpload = async (req, res) => {
     await asset.save();
     res.status(200).json({ success: true, asset });
   } catch (error) {
+    console.error('File upload confirmation error:', error);
     res.status(500).json({ success: false, message: 'Failed to confirm file upload' });
   }
 };

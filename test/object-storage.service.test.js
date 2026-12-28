@@ -59,3 +59,23 @@ test('Cloudinary download links are private and expire', async () => {
     assert.ok(url.searchParams.get('signature'));
   });
 });
+
+test('Cloudinary confirmation requests the private resource using its resource type', async () => {
+  await withCloudinaryConfig(async () => {
+    const originalResource = cloudinary.api.resource;
+    let requested;
+    cloudinary.api.resource = async (...args) => {
+      requested = args;
+      return { public_id: args[0], resource_type: args[2].resource_type, format: 'pdf' };
+    };
+    try {
+      const result = await storage.confirmCloudinaryUpload('tenants/tenant-1/course-material/file', 'raw');
+      assert.equal(requested[0], 'tenants/tenant-1/course-material/file');
+      assert.equal(requested[1], undefined);
+      assert.deepEqual(requested[2], { resource_type: 'raw', type: 'private' });
+      assert.deepEqual(result, { resourceType: 'raw', format: 'pdf' });
+    } finally {
+      cloudinary.api.resource = originalResource;
+    }
+  });
+});
