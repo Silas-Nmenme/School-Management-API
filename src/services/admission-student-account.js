@@ -125,6 +125,8 @@ const acceptApplicationAndProvisionStudent = async (req, application, { age, adm
     throw error;
   }
 
+  await require('../controller/curriculum-seed.controller').linkAdmission(req, application);
+
   const credentialsSent = temporaryPassword
     ? await sendTemporaryCredentials(req, application, student, temporaryPassword)
     : Boolean(application.credentialsSentAt);

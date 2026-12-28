@@ -28,4 +28,16 @@ router.get('/submissions', isAuthenticated, requireActiveSubscription, listSubmi
 router.post('/materials', ...academicStaff, requireActiveSubscription, requireFeature('lms'), uploadCourseMaterial);
 router.get('/materials', isAuthenticated, requireActiveSubscription, listCourseMaterials);
 
+const a = require('../controller/attendance.controller');
+const d = require('../controller/lms-download.controller');
+const studentOnly = [isAuthenticated, requireRole('student'), requireActiveSubscription];
+router.get('/attendance/courses', isAuthenticated, requireActiveSubscription, a.courses);
+router.post('/attendance/sessions', ...academicStaff, requireActiveSubscription, requireFeature('attendance'), a.openSession);
+router.post('/attendance/sessions/:id/close', ...academicStaff, requireActiveSubscription, a.closeSession);
+router.get('/attendance/sessions/:id', ...academicStaff, requireActiveSubscription, a.roster);
+router.post('/attendance/sessions/:id/mark', ...studentOnly, requireFeature('attendance'), a.mark);
+router.post('/attendance/sessions/:id/students/:studentId', ...academicStaff, requireActiveSubscription, a.markFor);
+router.get('/materials/:id/download', isAuthenticated, requireActiveSubscription, d.material);
+router.get('/submissions/:id/download', isAuthenticated, requireActiveSubscription, d.submission);
+
 module.exports = router;

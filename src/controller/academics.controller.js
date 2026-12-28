@@ -16,25 +16,7 @@ const {
   validateCurriculumReferences,
   validatePrerequisiteCourses
 } = require('../services/course-curriculum');
-
-const resolveAdmissionProgramme = async (req, admission, departmentId) => {
-  const programmes = await Programme.find(tenantFilter(req, {
-    department: departmentId,
-    isActive: true
-  })).select('_id name code');
-  const normalize = value => String(value || '').toLowerCase().replace(/[^a-z0-9]/g, '');
-  const choice = normalize(admission.course);
-  const exact = programmes.filter(programme =>
-    normalize(programme.name) === choice || normalize(programme.code) === choice
-  );
-  if (exact.length === 1) return exact[0];
-  const related = programmes.filter(programme => {
-    const name = normalize(programme.name);
-    return choice && (name.includes(choice) || choice.includes(name));
-  });
-  if (related.length === 1) return related[0];
-  return programmes.length === 1 ? programmes[0] : null;
-};
+const { resolveAdmissionProgramme } = require('../services/admission-programme');
 
 const listCurriculumCourses = async (req, res) => {
   try {
@@ -73,7 +55,7 @@ const listCurriculumCourses = async (req, res) => {
           success: true,
           courses: [],
           admission: { department: admission.departmentId, level: currentLevel },
-          message: 'The admitted programme is not linked to an academic programme. Ask the school administrator to configure it.'
+          message: 'The admitted programme is not linked to an academic programme. Ask your school administrator to run "Generate sample courses" on the Courses page.'
         });
       }
       query.department = departmentId;
@@ -370,7 +352,7 @@ const listCourseOfferings = async (req, res) => {
         success: true,
         admission: { department: admission.departmentId, level: currentLevel },
         offerings: [],
-        message: 'The admitted programme is not linked to an academic programme. Ask the school administrator to configure it.'
+        message: 'The admitted programme is not linked to an academic programme. Ask your school administrator to run "Generate sample courses" on the Courses page.'
       });
     }
     query.status = 'open';

@@ -6,6 +6,8 @@ const CourseOffering = require('../models/course-offering.schema');
 const AcademicSession = require('../models/academic-session.schema');
 const Semester = require('../models/semester.schema');
 const { handle, fail, whole } = require('./platform.controller');
+const Application = require('../models/application.schema');
+const { resolveAdmissionProgramme, createProgramme } = require('../services/admission-programme');
 
 const titles = {
   1: [['Introduction to {d} I', 'Foundations of {d}', 'Study and Communication Skills for {d}'], ['Introduction to {d} II', 'Quantitative Methods for {d}', 'Practical Skills in {d} I']],
@@ -32,24 +34,21 @@ const ensureCalendar = async (tenant) => {
   return { session, semesters };
 };
 
-module.exports = handle(async (req) => {
+const seed = async (req, departments, capacity = 200) => {
   const tenant = req.tenantId;
-  const capacity = whole(req.body?.capacity ?? 200, 1, 5000, 'Capacity');
-  const departments = await Department.find({ tenant, isActive: true });
   if (!departments.length) throw fail(409, 'Add your departments first (Catalogues page), then run this again');
   const { session, semesters } = await ensureCalendar(tenant);
   const used = new Set((await Course.find({ tenant }).distinct('courseId')));
-  const programmeCodes = new Set(await Programme.find({ tenant }).distinct('code'));
   let coursesCreated = 0, offeringsCreated = 0;
 
   for (const department of departments) {
-    let programmes = await Programme.find({ tenant, department: department._id, isActive: true });
-    if (!programmes.length) {
-      let code = `${department.departmentId}-UG`;
-      while (programmeCodes.has(code)) code += 'X';
-      programmeCodes.add(code);
-      programmes = [await Programme.create({ tenant, faculty: department.faculty, department: department._id, name: department.name, code, level: 'undergraduate', durationSemesters: 8 })];
+    // Every admitted course must lead to a programme, or those students cannot register
+    const admissions = await Application.find({ tenant, departmentId: department._id, status: 'Accepted' }).select('course').lean();
+    for (const admission of admissions) {
+      if (!await resolveAdmissionProgramme(req, admission, department._id)) await createProgramme(tenant, department, admission.course);
     }
+    let programmes = await Programme.find({ tenant, department: department._id, isActive: true });
+    if (!programmes.length) programmes = [await createProgramme(tenant, department)];
     const initials = department.name.replace(/[^A-Za-z ]/g, '').split(' ').filter((w) => w && !/^(and|of|the)$/i.test(w));
     const prefix = (initials.length > 1 ? initials.map((w) => w[0]).join('') : initials[0] || 'GEN').slice(0, 3).toUpperCase();
     for (const programme of programmes) {
@@ -78,4 +77,16 @@ module.exports = handle(async (req) => {
     }
   }
   return { departments: departments.length, coursesCreated, offeringsCreated, session: session.name };
-});
+};
+
+module.exports = handle(async (req) => seed(req, await Department.find({ tenant: req.tenantId, isActive: true }), whole(req.body?.capacity ?? 200, 1, 5000, 'Capacity')));
+
+// Called when an applicant is accepted. Only acts if their course has no programme yet.
+module.exports.linkAdmission = async (req, application) => {
+  try {
+    const department = await Department.findOne({ _id: application.departmentId, tenant: req.tenantId });
+    if (department && !await resolveAdmissionProgramme(req, application, department._id)) await seed(req, [department]);
+  } catch (error) {
+    console.error('Programme linking failed:', error.message);
+  }
+};

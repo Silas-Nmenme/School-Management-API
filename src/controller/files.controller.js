@@ -6,7 +6,8 @@ const {
   createUploadUrl,
   confirmCloudinaryUpload,
   createDownloadUrl,
-  deleteObject
+  deleteObject,
+  getProvider
 } = require('../services/object-storage.service');
 
 const allowedPurposes = ['course-material', 'assignment-submission', 'profile', 'invoice', 'other'];
@@ -32,6 +33,10 @@ const presignUpload = async (req, res) => {
     }
     if (!Number.isFinite(Number(sizeBytes)) || Number(sizeBytes) <= 0 || Number(sizeBytes) > 25 * 1024 * 1024) {
       return res.status(400).json({ success: false, message: 'File size must be between 1 byte and 25 MB' });
+    }
+
+    if (getProvider() === 'cloudinary' && Number(sizeBytes) > 10 * 1024 * 1024) {
+      return res.status(400).json({ success: false, message: 'Files must be 10 MB or smaller on the current storage plan' });
     }
 
     const upload = await createUploadUrl({
@@ -80,7 +85,7 @@ const confirmUpload = async (req, res) => {
     res.status(200).json({ success: true, asset });
   } catch (error) {
     console.error('File upload confirmation error:', error);
-    res.status(500).json({ success: false, message: 'Failed to confirm file upload' });
+    res.status(500).json({ success: false, message: `Failed to confirm file upload: ${error.error?.message || error.message}` });
   }
 };
 

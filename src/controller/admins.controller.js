@@ -20,9 +20,7 @@ const {
     resendApplicationCredentials
 } = require("../services/admission-student-account");
 
-const generateStudentId = () => {
-    return 'STU' + Date.now() + Math.floor(Math.random() * 1000);
-};
+const { generateStudentId } = require('../services/student-id');
 
 const addStudent = async (req, res) => {
     const { Firstname, Lastname, FirstName, LastName, email, age, phone, password, confirmpassword } = req.body;
@@ -53,7 +51,7 @@ const addStudent = async (req, res) => {
         // Hash the password
         const hashedPassword = await bcrypt.hash(password, saltRounds);
 
-        const studentId = generateStudentId(); // Generate a unique student ID
+        const studentId = await generateStudentId(req); // Generate a unique student ID
 
         // Create a new student
          const newStudent = new Student({

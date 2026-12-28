@@ -47,6 +47,7 @@ const listAttendance = async (req, res) => {
   const query = tenantFilter(req);
   if (req.query.offering) query.offering = req.query.offering;
   if (req.query.student) query.student = req.query.student;
+  if (req.auth.role === 'student') query.student = req.auth.id;
   const attendance = await Attendance.find(query)
     .populate('student', 'Firstname Lastname studentId')
     .populate('offering')
@@ -153,6 +154,7 @@ const listSubmissions = async (req, res) => {
   const query = tenantFilter(req);
   if (req.query.assignment) query.assignment = req.query.assignment;
   if (req.query.student) query.student = req.query.student;
+  if (req.auth.role === 'student') query.student = req.auth.id;
   const submissions = await AssignmentSubmission.find(query)
     .populate('assignment', 'title maxScore dueAt')
     .populate('student', 'Firstname Lastname studentId')

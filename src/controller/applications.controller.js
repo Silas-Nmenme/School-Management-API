@@ -8,9 +8,7 @@ const VALID_STATUSES = ['Pending', 'Under Review', 'Approved', 'Rejected', 'Acce
 /**
  * Generate unique student ID
  */
-const generateStudentId = () => {
-    return 'STU' + Date.now() + Math.floor(Math.random() * 1000);
-};
+const { generateStudentId } = require('../services/student-id');
 
 /**
  * Submit Application
@@ -100,7 +98,7 @@ const submitApplication = async (req, res) => {
         const facultyNameValue = department.faculty.name;
 
         // ===== GENERATE STUDENT ID =====
-        const generatedStudentId = studentId || generateStudentId();
+        const generatedStudentId = await generateStudentId(req);
 
         // ===== CREATE APPLICATION =====
         const newApplication = new Application({

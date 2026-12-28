@@ -11,6 +11,7 @@ router.post(
   requireActiveSubscription,
   presignUpload
 );
+router.get('/storage-check', isAuthenticated, requireRole('admin', 'superadmin'), require('../controller/storage-check.controller'));
 router.patch('/:assetId/confirm', isAuthenticated, requireActiveSubscription, confirmUpload);
 router.get('/:assetId/download', isAuthenticated, requireActiveSubscription, getDownloadUrl);
 router.delete('/:assetId', isAuthenticated, requireActiveSubscription, deleteAsset);

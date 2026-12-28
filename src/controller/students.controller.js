@@ -14,9 +14,7 @@ const { tenantFilter } = require("../middlewares/tenant");
 const { studentCourseMaterialFilter } = require("../services/course-material-access");
 const { findAcceptedAdmission } = require("../services/student-admission");
 
-const generateStudentId = () => {
-    return 'STU' + Date.now() + Math.floor(Math.random() * 1000);
-};
+const { generateStudentId } = require('../services/student-id');
 
 const registerStudent = async (req, res) => {
        const { studentId, Firstname, Lastname, email, age, phone, password, confirmpassword } = req.body;
