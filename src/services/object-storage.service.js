@@ -1,7 +1,7 @@
 const crypto = require('crypto');
 const path = require('path');
 const cloudinary = require('cloudinary').v2;
-const { S3Client, PutObjectCommand, GetObjectCommand, DeleteObjectCommand } = require('@aws-sdk/client-s3');
+const { S3Client, PutObjectCommand, GetObjectCommand, DeleteObjectCommand, HeadObjectCommand } = require('@aws-sdk/client-s3');
 const { getSignedUrl } = require('@aws-sdk/s3-request-presigner');
 
 const cloudinaryConfigured = () => (
@@ -50,7 +50,11 @@ const createS3Client = () => {
   });
 };
 
-const sanitizeName = (name) => path.basename(name).replace(/[^a-zA-Z0-9._-]/g, '-');
+// Repeated or trailing dots (e.g. "Resume..docx") break storage lookups
+const sanitizeName = (name) => path.basename(name)
+  .replace(/[^a-zA-Z0-9._-]/g, '-')
+  .replace(/\.{2,}/g, '.')
+  .replace(/\.+$/, '');
 
 const buildKey = (tenantId, purpose, originalName) => {
   const random = crypto.randomBytes(12).toString('hex');
@@ -121,6 +125,18 @@ const confirmCloudinaryUpload = async (key, resourceType) => {
   return { resourceType: resource.resource_type, format: resource.format };
 };
 
+// Confirms an upload exists and reports its real size
+const inspectObject = async ({ key, provider, mimeType }) => {
+  if (provider === 'cloudinary') {
+    configureCloudinary();
+    const resourceType = mimeType.startsWith('image/') ? 'image' : 'raw';
+    const resource = await cloudinary.api.resource(key, { resource_type: resourceType, type: 'private' });
+    return { bytes: resource.bytes, resourceType, format: resource.format };
+  }
+  const result = await createS3Client().send(new HeadObjectCommand({ Bucket: process.env.S3_BUCKET, Key: key }));
+  return { bytes: result.ContentLength };
+};
+
 const createDownloadUrl = async ({ key, provider = 's3', resourceType, format }) => {
   if (provider === 'cloudinary') {
     const config = configureCloudinary();
@@ -169,6 +185,7 @@ const deleteObject = async ({ key, provider = 's3', resourceType }) => {
 module.exports = {
   createUploadUrl,
   confirmCloudinaryUpload,
+  inspectObject,
   createDownloadUrl,
   deleteObject,
   getProvider

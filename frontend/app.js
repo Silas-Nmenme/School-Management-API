@@ -136,8 +136,8 @@
     if (getRole() === 'student') {
       try {
         await SchoolApi.request('/students/logout', { method: 'POST' });
-      } catch (error) {
-        toast(error.message, 'error');
+      } catch (_) {
+        // The local session is cleared below regardless
       }
     }
     clearSession();
@@ -642,36 +642,7 @@
   async function renderApplicationForm() {
     const target = document.getElementById('application-form-container');
     try {
-      const faculties = await SchoolApi.request('/faculties', { auth: false });
-      target.innerHTML = `<div class="eyebrow">Admissions</div><h1>Admission application</h1><p>Complete all required information. If accepted, your school will email your student login credentials.</p><form id="application-form"><div class="form-grid"><div class="field"><label>First name</label><input name="firstName" required></div><div class="field"><label>Last name</label><input name="lastName" required></div><div class="field"><label>Email</label><input name="email" type="email" required></div><div class="field"><label>Phone</label><input name="phone" required></div><div class="field"><label>Age</label><input name="age" type="number" min="1" max="120" step="1" required></div><div class="field full"><label>Address</label><input name="address"></div><div class="field full"><label>High school</label><input name="highSchool" required></div><div class="field"><label>GPA</label><input name="gpa" type="number" min="0" max="4" step="0.01"></div><div class="field"><label>Faculty</label><select name="facultyId" id="faculty-select" required><option value="">Select faculty</option>${faculties.map(f => `<option value="${escapeHtml(f._id)}">${escapeHtml(f.name)}</option>`).join('')}</select></div><div class="field"><label>Department</label><select name="departmentId" id="department-select" required><option value="">Select department</option></select></div><div class="field"><label>Course</label><select name="course" id="course-select" required><option value="">Select course</option></select></div><div class="field full"><label>Personal statement</label><textarea name="essay" maxlength="2000"></textarea></div></div><div class="form-actions"><button class="btn btn-primary" type="submit">Submit application</button></div></form>`;
-      document.getElementById('faculty-select').addEventListener('change', async event => {
-        const dept = document.getElementById('department-select');
-        dept.innerHTML = '<option>Loading...</option>';
-        try {
-          const data = await SchoolApi.request(`/faculties/${event.target.value}/departments`, { auth: false });
-          const departments = data.faculty?.departments || [];
-          dept.innerHTML = `<option value="">Select department</option>${departments.map(d => `<option value="${escapeHtml(d._id)}">${escapeHtml(d.name)}</option>`).join('')}`;
-        } catch (error) { toast(error.message, 'error'); }
-      });
-      document.getElementById('department-select').addEventListener('change', async event => {
-        const course = document.getElementById('course-select');
-        try {
-          const data = await SchoolApi.request(`/departments/${event.target.value}`, { auth: false });
-          const courses = data.department?.courses || [];
-          course.innerHTML = `<option value="">Select course</option>${courses.filter(c => c.isActive !== false).map(c => `<option value="${escapeHtml(c.name)}">${escapeHtml(c.name)}</option>`).join('')}`;
-        } catch (error) { toast(error.message, 'error'); }
-      });
-      document.getElementById('application-form').addEventListener('submit', async event => {
-        event.preventDefault();
-        const data = new FormData(event.currentTarget);
-        const payload = Object.fromEntries(data.entries());
-        payload.gpa = payload.gpa ? Number(payload.gpa) : null;
-        try {
-          const result = await SchoolApi.request('/applications', { method: 'POST', auth: false, body: JSON.stringify(payload) });
-          toast(`Application submitted: ${result.applicationId}`);
-          event.currentTarget.reset();
-        } catch (error) { toast(error.message, 'error'); }
-      });
+      await window.EdvoraAdmission.render(target, { toast });
     } catch (error) { target.innerHTML = `<div class="empty"><div><div class="empty-icon">!</div>${escapeHtml(error.message)}</div></div>`; }
   }
 

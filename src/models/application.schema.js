@@ -120,6 +120,32 @@ const applicationSchema = new mongoose.Schema({
     trim: true
   },
 
+  waec: {
+    examNumber: String,
+    examYear: Number,
+    subjects: [{ _id: false, subject: String, grade: String }]
+  },
+
+  jamb: {
+    registrationNumber: String,
+    examYear: Number,
+    score: { type: Number, min: 0, max: 400 }
+  },
+
+  documents: [{
+    _id: false,
+    type: { type: String },
+    originalName: String,
+    mimeType: String,
+    sizeBytes: Number,
+    key: String,
+    provider: String,
+    resourceType: String,
+    format: String
+  }],
+
+  nextOfKin: [{ _id: false, name: String, address: String, phone: String, email: String }],
+
   essay: {
     type: String,
     maxlength: 2000,

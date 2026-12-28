@@ -2,6 +2,7 @@ const Application = require("../models/application.schema.js");
 const Department = require("../models/department.schema.js");
 const { getEmailService } = require("../emails/service.js");
 const { tenantFilter } = require("../middlewares/tenant");
+const { AdmissionError, prepareDocumentUpload, validateDetails, verifyDocuments } = require("../services/admission-details");
 
 const VALID_STATUSES = ['Pending', 'Under Review', 'Approved', 'Rejected', 'Accepted'];
 
@@ -97,6 +98,10 @@ const submitApplication = async (req, res) => {
         const departmentNameValue = department.name;
         const facultyNameValue = department.faculty.name;
 
+        // ===== RESULTS, NEXT OF KIN AND DOCUMENTS =====
+        const details = validateDetails(req.body);
+        const documents = await verifyDocuments(req.tenantId, req.body.documents);
+
         // ===== GENERATE STUDENT ID =====
         const generatedStudentId = await generateStudentId(req);
 
@@ -124,6 +129,8 @@ const submitApplication = async (req, res) => {
 
             course,
             essay: essay || '',
+            ...details,
+            documents,
             status: 'Pending',
             submissionDate: new Date()
         });
@@ -181,8 +188,26 @@ const submitApplication = async (req, res) => {
         });
 
     } catch (error) {
+        if (error instanceof AdmissionError) {
+            return res.status(400).json({ message: error.message });
+        }
         console.error("Error submitting application:", error);
         res.status(500).json({ message: "Internal server error" });
+    }
+};
+
+/**
+ * Signed upload for an applicant's document (no account yet)
+ */
+const presignDocument = async (req, res) => {
+    try {
+        res.status(201).json(await prepareDocumentUpload(req.tenantId, req.body));
+    } catch (error) {
+        if (error instanceof AdmissionError) {
+            return res.status(400).json({ message: error.message });
+        }
+        console.error("Document presign error:", error);
+        res.status(500).json({ message: "Could not prepare the upload" });
     }
 };
 
@@ -297,6 +322,7 @@ const getApplicationByEmail = async (req, res) => {
 };
 
 module.exports = {
+    presignDocument,
     submitApplication,
     getApplicationStatus,
     getApplicationDetails,

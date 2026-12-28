@@ -301,6 +301,15 @@
     document.querySelector('.modal-backdrop:last-of-type').dataset.context = JSON.stringify(formContext);
   }
 
+  function admissionExtras(item) {
+    const waec = item.waec?.examNumber ? `<h4>WAEC</h4><p>${h(item.waec.examNumber)} (${h(item.waec.examYear)})</p><p>${item.waec.subjects.map(r => `${h(r.subject)}: ${h(r.grade)}`).join('<br>')}</p>` : '';
+    const jamb = item.jamb?.registrationNumber ? `<h4>JAMB</h4><p>${h(item.jamb.registrationNumber)} (${h(item.jamb.examYear)}) · Score ${h(item.jamb.score)}</p>` : '';
+    const kin = (item.nextOfKin || []).map((k, i) => `<h4>Next of kin ${i + 1}</h4><p>${h(k.name)}<br>${h(k.address)}<br>${h(k.phone)} · ${h(k.email)}</p>`).join('');
+    const names = { waecResult: 'WAEC result', jambResult: 'JAMB slip', passportPhoto: 'Passport photo', birthCertificate: 'Birth certificate' };
+    const files = (item.documents || []).map(d => `<button type="button" class="btn btn-sm btn-outline" data-application-document="${h(item._id)}/documents/${h(d.type)}">${h(names[d.type] || d.type)}</button>`).join(' ');
+    return `${waec}${jamb}${kin}${files ? `<h4>Documents</h4><p>${files}</p>` : ''}`;
+  }
+
   async function renderPublicStudentRegistration() {
     if (!hasTenant()) return;
     const content = `<div class="auth-card"><div class="eyebrow">Student admissions</div><h1>Apply to your school</h1><p>Student portal accounts are issued by the school after an admission decision. Submit an application first; if accepted, your login details will be sent to your email.</p><div class="form-actions"><button class="btn btn-primary" data-route="applications">Start admission application</button><button class="btn btn-secondary" data-route="login">Sign in</button></div></div>`;
@@ -324,7 +333,7 @@
   async function renderSupport() {
     if (!isSignedIn(['student'])) return;
     if (!hasTenant()) return;
-    document.getElementById('app').innerHTML = `<main class="auth-layout"><section class="auth-aside"><a class="brand" href="#/student"><span class="brand-mark light">E</span><span>Edvora</span></a><div><h1>How can we help?</h1><p>Send a support request to your institution.</p></div></section><section class="auth-panel"><div class="auth-card"><h1>Student support</h1><form id="support-form"><div class="form-grid">${field('Subject', 'subject', { required: true, full: true })}${field('Message', 'message', { textarea: true, required: true, full: true })}</div><div class="form-actions"><button class="btn btn-primary" type="submit">Submit request</button></div></form></div></section></main>`;
+    document.getElementById('app').innerHTML = `<main class="auth-layout"><section class="auth-aside"><a class="brand" href="#/student"><span class="brand-mark light">E</span><span>Edvora</span></a><div><h1>How can we help?</h1><p>Send a support request to your institution.</p></div></section><section class="auth-panel"><div class="auth-card"><h1>Student support</h1><form id="support-form"><div class="form-grid">${selectField('Category', 'category', ['General', 'Technical', 'Billing', 'Academic'].map(value => ({ value, label: value })), true)}${field('Subject', 'subject', { required: true, full: true })}${field('Message', 'message', { textarea: true, required: true, full: true })}</div><div class="form-actions"><button class="btn btn-primary" type="submit">Submit request</button></div></form></div></section></main>`;
   }
 
   async function renderProfile() {
@@ -437,7 +446,7 @@
         <section class="panel"><div class="panel-header"><h3>Programme</h3></div><div class="panel-body"><form id="programme-form"><div class="form-grid">${selectField('Faculty', 'faculty', optionRows(state.faculties, '_id', 'name'), true)}${selectField('Department', 'department', optionRows(state.departments, '_id', 'name'), true)}${field('Programme name', 'name', { required: true })}${field('Code', 'code', { required: true })}${selectField('Level', 'level', ['diploma','undergraduate','postgraduate','masters','doctoral'].map(value => ({ value, label: value })), true)}${field('Duration (semesters)', 'durationSemesters', { type: 'number', min: 1, required: true })}</div><div class="form-actions"><button class="btn btn-primary" type="submit">Create programme</button></div></form></div></section>
       </div>` : ''}
       ${role() === 'student' ? `<section class="panel" style="margin-top:16px"><div class="panel-header"><div><h3>Curriculum for your level</h3><span class="muted">Core and elective course requirements</span></div></div><div id="student-curriculum-list" class="table-wrap"><div class="skeleton"></div></div></section>` : ''}
-      <section class="panel" style="margin-top:16px"><div class="panel-header"><h3>Course offering</h3>${isAdmin() ? '<button class="btn btn-sm btn-secondary" data-seed-curriculum>Generate sample courses for all departments</button>' : ''}</div>${isAdmin() ? `<div class="panel-body"><form id="academic-offering-form"><div class="form-grid">${selectField('Course', 'course', optionRows(state.courses, '_id', item => `${item.courseId} — ${item.name}`), true)}${selectField('Programme', 'programme', optionRows(state.programmes, '_id', item => `${item.code} — ${item.name}`), true)}${selectField('Session', 'academicSession', optionRows(state.sessions, '_id', item => `${item.code} — ${item.name}`), true)}${selectField('Semester', 'semester', optionRows(state.semesters, '_id', item => `${item.code} — ${item.name}`), true)}${selectField('Lecturer', 'lecturer', optionRows(state.staff, '_id', item => `${item.firstName} ${item.lastName}`))}${field('Capacity', 'capacity', { type: 'number', min: 1, required: true })}${selectField('Status', 'status', ['draft','open','closed','cancelled'].map(value => ({ value, label: value })), true)}</div><div class="form-actions"><button class="btn btn-primary" type="submit">Create offering</button></div></form></div>` : ''}<div id="offering-list" class="table-wrap"><div class="skeleton"></div></div></section>
+      <section class="panel" style="margin-top:16px"><div class="panel-header"><h3>Course offering</h3>${isAdmin() ? '<button class="btn btn-sm btn-secondary" data-seed-curriculum>Generate starter courses for all departments</button>' : ''}</div>${isAdmin() ? `<div class="panel-body"><form id="academic-offering-form"><div class="form-grid">${selectField('Course', 'course', optionRows(state.courses, '_id', item => `${item.courseId} — ${item.name}`), true)}${selectField('Programme', 'programme', optionRows(state.programmes, '_id', item => `${item.code} — ${item.name}`), true)}${selectField('Session', 'academicSession', optionRows(state.sessions, '_id', item => `${item.code} — ${item.name}`), true)}${selectField('Semester', 'semester', optionRows(state.semesters, '_id', item => `${item.code} — ${item.name}`), true)}${selectField('Lecturer', 'lecturer', optionRows(state.staff, '_id', item => `${item.firstName} ${item.lastName}`))}${field('Capacity', 'capacity', { type: 'number', min: 1, required: true })}${selectField('Status', 'status', ['draft','open','closed','cancelled'].map(value => ({ value, label: value })), true)}</div><div class="form-actions"><button class="btn btn-primary" type="submit">Create offering</button></div></form></div>` : ''}<div id="offering-list" class="table-wrap"><div class="skeleton"></div></div></section>
       ${role() === 'student' ? `<section class="panel" style="margin-top:16px"><div class="panel-header"><h3>My course registrations</h3><span class="muted">Requests require school approval</span></div><div id="student-course-registration-list" class="table-wrap"><div class="skeleton"></div></div></section>` : ''}
       <div class="dashboard-grid" style="margin-top:16px"><section class="panel"><div class="panel-header"><h3>Sessions and semesters</h3></div><div id="academic-calendar-list" class="table-wrap"></div></section><section class="panel"><div class="panel-header"><h3>Programmes</h3></div><div id="programme-list" class="table-wrap"></div></section></div>
       ${manager ? `<section class="panel" style="margin-top:16px"><div class="panel-header"><h3>Course registrations</h3></div><div id="registration-list" class="table-wrap"></div></section>` : ''}`;
@@ -1241,8 +1250,18 @@
         try {
           const data = await SchoolApi.request(`/admin/applications/${encodeURIComponent(appDetails.dataset.applicationDetails)}`);
           const item = data.application;
-          openFormModal('Application details', 'application-details', `<div class="panel-body"><p><strong>${h(item.firstName)} ${h(item.lastName)}</strong> · ${h(item.email)}</p><p>${h(item.phone)} · ${h(item.highSchool || '')}</p><p>Faculty: ${h(item.facultyName || item.facultyId?.name || '-')}</p><p>Department: ${h(item.departmentName || item.departmentId?.name || '-')}</p><p>Course: ${h(item.course)}</p><p>Status: ${h(item.status)} ${item.remarks ? `· ${h(item.remarks)}` : ''}</p><p>Essay: ${h(item.essay || 'No statement provided')}</p></div>`, {}, null);
+          openFormModal('Application details', 'application-details', `<div class="panel-body"><p><strong>${h(item.firstName)} ${h(item.lastName)}</strong> · ${h(item.email)}</p><p>${h(item.phone)} · ${h(item.highSchool || '')}</p><p>Faculty: ${h(item.facultyName || item.facultyId?.name || '-')}</p><p>Department: ${h(item.departmentName || item.departmentId?.name || '-')}</p><p>Course: ${h(item.course)}</p><p>Status: ${h(item.status)} ${item.remarks ? `· ${h(item.remarks)}` : ''}</p><p>Essay: ${h(item.essay || 'No statement provided')}</p>${admissionExtras(item)}</div>`, {}, null);
           document.querySelector('#application-details .modal-footer')?.remove();
+        } catch (error) {
+          SchoolApp.toast(error.message, 'error');
+        }
+        return;
+      }
+      const applicationDocument = event.target.closest('[data-application-document]');
+      if (applicationDocument) {
+        try {
+          const data = await SchoolApi.request(`/admin/applications/${applicationDocument.dataset.applicationDocument}`);
+          window.location.assign(data.downloadUrl);
         } catch (error) {
           SchoolApp.toast(error.message, 'error');
         }

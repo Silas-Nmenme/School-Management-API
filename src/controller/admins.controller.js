@@ -1,3 +1,4 @@
+const { createDownloadUrl } = require('../services/object-storage.service');
 const Student = require("../models/student.schema.js");
 const Staff = require("../models/staff.schema.js");
 const Admin = require("../models/admin.schema.js");
@@ -713,6 +714,19 @@ const getApplicationById = async (req, res) => {
     }
 };
 
+const getApplicationDocument = async (req, res) => {
+    try {
+        const application = await Application.findOne(tenantFilter(req, { _id: req.params.applicationId }));
+        const document = application?.documents?.find((item) => item.type === req.params.type);
+        if (!document) return res.status(404).json({ message: "Document not found" });
+        const { key, provider, resourceType, format } = document;
+        res.status(200).json(await createDownloadUrl({ key, provider, resourceType, format }));
+    } catch (error) {
+        console.error("Error opening application document:", error);
+        res.status(500).json({ message: "Could not open the document" });
+    }
+};
+
 const updateApplicationStatus = async (req, res) => {
     try {
         const { applicationId } = req.params;
@@ -945,6 +959,7 @@ module.exports = {
     getAllApplications,
     getRecentApplications,
     getApplicationById,
+    getApplicationDocument,
     updateApplicationStatus,
     resendAcceptedApplicationCredentials,
     getApplicationsByStatus,

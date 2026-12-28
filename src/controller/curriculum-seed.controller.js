@@ -1,4 +1,4 @@
-// Creates clearly labelled SAMPLE courses and open offerings for every department. Safe to run again.
+// Creates starter courses and open offerings for every department. Safe to run again.
 const Department = require('../models/department.schema');
 const Programme = require('../models/programme.schema');
 const Course = require('../models/course.schema');
@@ -8,6 +8,7 @@ const Semester = require('../models/semester.schema');
 const { handle, fail, whole } = require('./platform.controller');
 const Application = require('../models/application.schema');
 const { resolveAdmissionProgramme, createProgramme } = require('../services/admission-programme');
+const { completeSeededCourses } = require('../services/seeded-courses');
 
 const titles = {
   1: [['Introduction to {d} I', 'Foundations of {d}', 'Study and Communication Skills for {d}'], ['Introduction to {d} II', 'Quantitative Methods for {d}', 'Practical Skills in {d} I']],
@@ -76,6 +77,7 @@ const seed = async (req, departments, capacity = 200) => {
       }
     }
   }
+  await completeSeededCourses(tenant);
   return { departments: departments.length, coursesCreated, offeringsCreated, session: session.name };
 };
 

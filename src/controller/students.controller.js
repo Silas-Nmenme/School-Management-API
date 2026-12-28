@@ -452,36 +452,18 @@ const resetPassword = async (req, res) => {
         return res.status(500).json({ message: "Internal server error" });
     }
 };
+// Sign-out must always succeed: the browser discards the token either way
 const logoutStudent = async (req, res) => {
-    const { email, password } = req.body;
-
-    // Validate input
-    if (!email || !password) {
-        return res.status(400).json({ message: "Email and password are required" });
-    }
-
     try {
-        // Find the student by email
-        const student = await Student.findOne(tenantFilter(req, { email }));
-        if (!student) {
-            return res.status(404).json({ message: "Student not found" });
+        const token = String(req.headers.authorization || '').replace(/^Bearer /, '');
+        const decoded = token && jwt.verify(token, process.env.JWT_SECRET);
+        if (decoded?.role === 'student') {
+            await Student.updateOne(tenantFilter(req, { _id: decoded.id }), { token: null });
         }
-
-        // Check password
-        const isMatch = await bcrypt.compare(password, student.password);
-        if (!isMatch) {
-            return res.status(401).json({ message: "Invalid credentials" });
-        }
-
-        // Optionally, clear the token field if you store it in the DB
-        student.token = null;
-        await student.save();
-
-        return res.status(200).json({ message: "Logout successful" });
     } catch (error) {
-        console.error("Error logging out student:", error);
-        return res.status(500).json({ message: "Internal server error" });
+        console.error("Logout cleanup skipped:", error.message);
     }
+    return res.status(200).json({ message: "Logout successful" });
 };
 
 const getStudentCount = async (req, res) => {
@@ -968,11 +950,24 @@ const Support = require("../models/support.schema.js");
 const submitSupportRequest = async (req, res) => {
     try {
         const studentId = req.student.id;
-        const { studentName, studentEmail, subject, category, message } = req.body;
+        const subject = String(req.body?.subject || '').trim();
+        const message = String(req.body?.message || '').trim();
+        const category = req.body?.category || 'General';
 
-        if (!studentName || !studentEmail || !subject || !category || !message) {
-            return res.status(400).json({ message: "All fields are required" });
+        if (!subject || !message) {
+            return res.status(400).json({ message: "Subject and message are required" });
         }
+        if (!['General', 'Technical', 'Billing', 'Academic'].includes(category)) {
+            return res.status(400).json({ message: "Choose a valid category" });
+        }
+
+        // Name and email come from the signed-in account, not the form
+        const student = await Student.findOne(tenantFilter(req, { _id: studentId })).select('Firstname Lastname email');
+        if (!student) {
+            return res.status(404).json({ message: "Student not found" });
+        }
+        const studentName = `${student.Firstname} ${student.Lastname}`.trim();
+        const studentEmail = student.email;
 
         // Create new support request
         const newSupport = new Support({

@@ -1,9 +1,12 @@
 const express = require('express');
-const { submitApplication, getApplicationStatus, getApplicationDetails, getAllApplications, getApplicationByEmail } = require('../controller/applications.controller');
+const { submitApplication, getApplicationStatus, getApplicationDetails, getAllApplications, getApplicationByEmail, presignDocument } = require('../controller/applications.controller');
+const { rateLimit } = require('../middlewares/rate-limit');
 
 const router = express.Router();
 const { isAuthenticated, requireRole } = require('../middlewares/isAuth');
 const adminOnly = [isAuthenticated, requireRole('admin', 'superadmin', 'moderator')];
+
+router.post('/documents/presign', rateLimit({ max: 30 }), presignDocument);
 
 // POST /api/applications - Submit a new university application
 router.post('/', submitApplication);

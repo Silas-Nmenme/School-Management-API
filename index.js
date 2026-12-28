@@ -44,6 +44,10 @@ app.use(express.json({
   }
 }));
 app.use(morgan('dev'));
+app.use((req, res, next) => {
+  req.body ??= {};
+  next();
+});
 
 const PORT = process.env.PORT || 3000;
 const FRONTEND_URL = 'https://myedvora.vercel.app';
