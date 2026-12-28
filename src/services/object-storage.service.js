@@ -57,11 +57,24 @@ const buildKey = (tenantId, purpose, originalName) => {
   return `tenants/${tenantId}/${purpose}/${Date.now()}-${random}-${sanitizeName(originalName)}`;
 };
 
-const createCloudinaryUpload = ({ tenantId, purpose, originalName }) => {
+const createCloudinaryUpload = ({ tenantId, purpose, originalName, mimeType }) => {
   const config = configureCloudinary();
   const folder = `tenants/${tenantId}/${purpose}`;
-  const basename = path.parse(sanitizeName(originalName)).name || 'file';
-  const key = `${folder}/${Date.now()}-${crypto.randomBytes(12).toString('hex')}-${basename}`;
+  const resourceType = mimeType.startsWith('image/') ? 'image' : 'raw';
+  const safeName = sanitizeName(originalName);
+  const parsedName = path.parse(safeName);
+  const basename = parsedName.name || 'file';
+  const rawExtensions = {
+    'application/pdf': '.pdf',
+    'text/plain': '.txt',
+    'application/vnd.openxmlformats-officedocument.wordprocessingml.document': '.docx',
+    'application/vnd.openxmlformats-officedocument.presentationml.presentation': '.pptx',
+    'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet': '.xlsx'
+  };
+  const extension = resourceType === 'raw'
+    ? parsedName.ext || rawExtensions[mimeType] || ''
+    : '';
+  const key = `${folder}/${Date.now()}-${crypto.randomBytes(12).toString('hex')}-${basename}${extension}`;
   const params = {
     public_id: key,
     timestamp: Math.floor(Date.now() / 1000),
@@ -72,7 +85,7 @@ const createCloudinaryUpload = ({ tenantId, purpose, originalName }) => {
   return {
     provider: 'cloudinary',
     key,
-    uploadUrl: `https://api.cloudinary.com/v1_1/${config.cloud_name}/auto/upload`,
+    uploadUrl: `https://api.cloudinary.com/v1_1/${config.cloud_name}/${resourceType}/upload`,
     uploadFields: { ...params, api_key: config.api_key, signature },
     expiresIn: 3600
   };
@@ -80,7 +93,7 @@ const createCloudinaryUpload = ({ tenantId, purpose, originalName }) => {
 
 const createUploadUrl = async ({ tenantId, purpose, originalName, mimeType }) => {
   if (getProvider() === 'cloudinary') {
-    return createCloudinaryUpload({ tenantId, purpose, originalName });
+    return createCloudinaryUpload({ tenantId, purpose, originalName, mimeType });
   }
 
   const client = createS3Client();
