@@ -39,6 +39,8 @@ test('bank transfers and curriculum end to end', { skip: !base && 'TEST_MONGODB_
     owner: [sign({ id: boss.id, role: 'superadmin' })],
     head: [sign({ id: head.id, email: head.email, role: 'admin', tenantId: school.id }), 'alpha'],
     other: [sign({ id: otherHead.id, email: otherHead.email, role: 'admin', tenantId: other.id }), 'beta'],
+    finance: [sign({ id: 'finance-1', role: 'finance', tenantId: school.id }), 'alpha'],
+    librarian: [sign({ id: 'librarian-1', role: 'librarian', tenantId: school.id }), 'alpha'],
     ada: [sign({ id: String(student.insertedId), role: 'student', tenantId: school.id }), 'alpha']
   };
   const call = async (as, method, url, body) => {
@@ -48,6 +50,25 @@ test('bank transfers and curriculum end to end', { skip: !base && 'TEST_MONGODB_
   };
   const bankAccount = { bankName: 'Test Bank', accountName: 'Alpha College', accountNumber: '0123456789' };
   const transfer = (reference, amount = 20000) => call('ada', 'POST', `/payments/invoices/${invoice.id}/transfer`, { amount, paidOn: new Date().toISOString().slice(0, 10), payerName: 'Ada Obi', reference });
+
+  await t.test('finance staff can list invoice recipients and issue invoices', async () => {
+    assert.equal((await call('finance', 'GET', '/admin/get-all-students')).status, 403);
+
+    const directory = await call('finance', 'GET', '/payments/students');
+    assert.equal(directory.status, 200);
+    assert.equal(directory.students.length, 1);
+    assert.equal(String(directory.students[0]._id), String(student.insertedId));
+    assert.equal(directory.students[0].email, 'ada@test.io');
+    assert.equal(directory.students[0].phone, undefined);
+
+    const created = await call('finance', 'POST', '/payments/invoices', {
+      student: String(student.insertedId),
+      description: 'Tuition',
+      amountMinor: 2500000
+    });
+    assert.equal(created.status, 201);
+    assert.equal((await call('librarian', 'GET', '/payments/students')).status, 403);
+  });
 
   await t.test('bank account: admin only to change, shown to students', async () => {
     assert.equal((await transfer('early')).status, 409);

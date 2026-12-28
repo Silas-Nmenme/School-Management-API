@@ -6,7 +6,8 @@ const { isAuthenticated, requireRole } = require('../middlewares/isAuth.js');
 const { requireActiveSubscription } = require('../middlewares/subscription');
 
 const staffAccountRoles = ['staff', 'teacher', 'administrator', 'lecturer', 'finance', 'librarian'];
-const staffOnly = [isAuthenticated, requireRole(...staffAccountRoles)];
+const staffOnly = [isAuthenticated, requireRole('staff', 'teacher', 'administrator')];
+const staffAccountOnly = [isAuthenticated, requireRole(...staffAccountRoles)];
 
 // Staff authentication
 router.post('/login', rateLimit(), requireActiveSubscription, staffLogin);
@@ -22,7 +23,7 @@ router.put('/students/:id', ...staffOnly, updateStudentRecord);
 router.get('/team', ...staffOnly, listTeamMembers);
 
 // Change own password
-router.post('/change-password', ...staffOnly, changeOwnPassword);
+router.post('/change-password', ...staffAccountOnly, changeOwnPassword);
 
 // Change password for a staff (staff themselves OR admin) — moved from admin routes
 router.put('/:staffId/change-password', isAuthenticated, changeStaffPassword);

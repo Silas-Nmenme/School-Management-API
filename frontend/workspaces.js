@@ -639,7 +639,8 @@
       let studentLoadError = null;
       if (canCreate) {
         try {
-          const data = await SchoolApi.request('/admin/get-all-students');
+          const studentListPath = role() === 'finance' ? '/payments/students' : '/admin/get-all-students';
+          const data = await SchoolApi.request(studentListPath);
           students = data.students || [];
         } catch (error) {
           studentLoadError = error.message;

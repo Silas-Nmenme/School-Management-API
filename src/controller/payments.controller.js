@@ -7,6 +7,19 @@ const { getInvoiceBalance } = require('../services/invoice-balance');
 
 const { emailStudent, money } = require('../services/student-mail');
 
+const listInvoiceStudents = async (req, res) => {
+  try {
+    const students = await Student.find(tenantFilter(req))
+      .select('_id studentId Firstname Lastname email')
+      .sort({ Lastname: 1, Firstname: 1 })
+      .lean();
+    res.status(200).json({ success: true, students });
+  } catch (error) {
+    console.error('Invoice student list error:', error);
+    res.status(500).json({ success: false, message: 'Failed to load students' });
+  }
+};
+
 const createInvoice = async (req, res) => {
   try {
     const { student, description, currency = 'NGN', amountMinor, dueAt } = req.body;
@@ -276,4 +289,4 @@ const flutterwaveWebhook = async (req, res) => {
   }
 };
 
-module.exports = { getReceipt, recordPayment, createInvoice, listInvoices, initializePayment, paystackWebhook, flutterwaveWebhook };
+module.exports = { getReceipt, recordPayment, createInvoice, listInvoices, listInvoiceStudents, initializePayment, paystackWebhook, flutterwaveWebhook };
