@@ -5,7 +5,8 @@ const { staffLogin, getStaffDashboard, listStudentsForStaff, updateStudentRecord
 const { isAuthenticated, requireRole } = require('../middlewares/isAuth.js');
 const { requireActiveSubscription } = require('../middlewares/subscription');
 
-const staffOnly = [isAuthenticated, requireRole('staff', 'teacher', 'administrator')];
+const staffAccountRoles = ['staff', 'teacher', 'administrator', 'lecturer', 'finance', 'librarian'];
+const staffOnly = [isAuthenticated, requireRole(...staffAccountRoles)];
 
 // Staff authentication
 router.post('/login', rateLimit(), requireActiveSubscription, staffLogin);
