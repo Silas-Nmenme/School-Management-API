@@ -24,7 +24,13 @@ A Node.js RESTful API for managing student records, built with Express and Mongo
    mongo_URI=mongodb://localhost:27017/student-crud-api
    JWT_SECRET=your_jwt_secret
    JWT_EXPIRATION=1h
+   STORAGE_PROVIDER=cloudinary
+   CLOUDINARY_CLOUD_NAME=your_cloud_name
+   CLOUDINARY_API_KEY=your_api_key
+   CLOUDINARY_API_SECRET=your_api_secret
    ```
+
+   Cloudinary is selected automatically when all three Cloudinary credentials are configured. Set `STORAGE_PROVIDER=s3` to keep using S3-compatible storage; it requires `S3_BUCKET`, `S3_REGION`, `S3_ACCESS_KEY_ID`, and `S3_SECRET_ACCESS_KEY`. Uploads and downloads use signed URLs, and Cloudinary assets are stored as private resources.
 
 4. **Start MongoDB**
 

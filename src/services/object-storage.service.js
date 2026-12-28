@@ -1,11 +1,44 @@
 const crypto = require('crypto');
 const path = require('path');
+const cloudinary = require('cloudinary').v2;
 const { S3Client, PutObjectCommand, GetObjectCommand, DeleteObjectCommand } = require('@aws-sdk/client-s3');
 const { getSignedUrl } = require('@aws-sdk/s3-request-presigner');
 
-const createClient = () => {
+const cloudinaryConfigured = () => (
+  Boolean(process.env.CLOUDINARY_CLOUD_NAME) &&
+  Boolean(process.env.CLOUDINARY_API_KEY) &&
+  Boolean(process.env.CLOUDINARY_API_SECRET)
+);
+
+const cloudinaryCredentialsPresent = () => (
+  Boolean(process.env.CLOUDINARY_CLOUD_NAME) ||
+  Boolean(process.env.CLOUDINARY_API_KEY) ||
+  Boolean(process.env.CLOUDINARY_API_SECRET)
+);
+
+const getProvider = () => {
+  const configuredProvider = String(process.env.STORAGE_PROVIDER || '').trim().toLowerCase();
+  if (configuredProvider && !['cloudinary', 's3'].includes(configuredProvider)) {
+    throw new Error('STORAGE_PROVIDER must be either cloudinary or s3');
+  }
+  return configuredProvider || (cloudinaryCredentialsPresent() ? 'cloudinary' : 's3');
+};
+
+const configureCloudinary = () => {
+  if (!cloudinaryConfigured()) {
+    throw new Error('Cloudinary storage requires CLOUDINARY_CLOUD_NAME, CLOUDINARY_API_KEY, and CLOUDINARY_API_SECRET');
+  }
+  return cloudinary.config({
+    cloud_name: process.env.CLOUDINARY_CLOUD_NAME,
+    api_key: process.env.CLOUDINARY_API_KEY,
+    api_secret: process.env.CLOUDINARY_API_SECRET,
+    secure: true
+  });
+};
+
+const createS3Client = () => {
   if (!process.env.S3_BUCKET || !process.env.S3_REGION || !process.env.S3_ACCESS_KEY_ID || !process.env.S3_SECRET_ACCESS_KEY) {
-    throw new Error('Object storage is not configured');
+    throw new Error('S3 object storage is not configured');
   }
   return new S3Client({
     region: process.env.S3_REGION,
@@ -24,8 +57,33 @@ const buildKey = (tenantId, purpose, originalName) => {
   return `tenants/${tenantId}/${purpose}/${Date.now()}-${random}-${sanitizeName(originalName)}`;
 };
 
+const createCloudinaryUpload = ({ tenantId, purpose, originalName }) => {
+  const config = configureCloudinary();
+  const folder = `tenants/${tenantId}/${purpose}`;
+  const basename = path.parse(sanitizeName(originalName)).name || 'file';
+  const key = `${folder}/${Date.now()}-${crypto.randomBytes(12).toString('hex')}-${basename}`;
+  const params = {
+    public_id: key,
+    timestamp: Math.floor(Date.now() / 1000),
+    type: 'private'
+  };
+  const signature = cloudinary.utils.api_sign_request(params, config.api_secret);
+
+  return {
+    provider: 'cloudinary',
+    key,
+    uploadUrl: `https://api.cloudinary.com/v1_1/${config.cloud_name}/auto/upload`,
+    uploadFields: { ...params, api_key: config.api_key, signature },
+    expiresIn: 3600
+  };
+};
+
 const createUploadUrl = async ({ tenantId, purpose, originalName, mimeType }) => {
-  const client = createClient();
+  if (getProvider() === 'cloudinary') {
+    return createCloudinaryUpload({ tenantId, purpose, originalName });
+  }
+
+  const client = createS3Client();
   const key = buildKey(tenantId, purpose, originalName);
   const command = new PutObjectCommand({
     Bucket: process.env.S3_BUCKET,
@@ -33,25 +91,72 @@ const createUploadUrl = async ({ tenantId, purpose, originalName, mimeType }) =>
     ContentType: mimeType,
     ServerSideEncryption: 'AES256'
   });
-  const uploadUrl = await getSignedUrl(client, command, { expiresIn: Number(process.env.S3_UPLOAD_EXPIRY_SECONDS || 900) });
-  return { key, uploadUrl };
+  const expiresIn = Number(process.env.S3_UPLOAD_EXPIRY_SECONDS || 900);
+  const uploadUrl = await getSignedUrl(client, command, { expiresIn });
+  return { provider: 's3', key, uploadUrl, expiresIn };
 };
 
-const createDownloadUrl = async (key, expiresIn = 900) => {
-  const client = createClient();
+const confirmCloudinaryUpload = async (key, resourceType) => {
+  configureCloudinary();
+  const resource = await cloudinary.api.resource(key, {
+    resource_type: resourceType,
+    type: 'private'
+  });
+  if (resource.public_id !== key || resource.resource_type !== resourceType) {
+    throw new Error('Uploaded Cloudinary asset does not match the requested file');
+  }
+  return { resourceType: resource.resource_type, format: resource.format };
+};
+
+const createDownloadUrl = async ({ key, provider = 's3', resourceType, format }) => {
+  if (provider === 'cloudinary') {
+    const config = configureCloudinary();
+    const expiresIn = 900;
+    const downloadUrl = cloudinary.utils.private_download_url(key, format || 'bin', {
+      cloud_name: config.cloud_name,
+      api_key: config.api_key,
+      api_secret: config.api_secret,
+      resource_type: resourceType,
+      type: 'private',
+      expires_at: Math.floor(Date.now() / 1000) + expiresIn
+    });
+    return { downloadUrl, expiresIn };
+  }
+
+  const client = createS3Client();
+  const expiresIn = 900;
   const command = new GetObjectCommand({
     Bucket: process.env.S3_BUCKET,
     Key: key
   });
-  return getSignedUrl(client, command, { expiresIn });
+  return { downloadUrl: await getSignedUrl(client, command, { expiresIn }), expiresIn };
 };
 
-const deleteObject = async (key) => {
-  const client = createClient();
+const deleteObject = async ({ key, provider = 's3', resourceType }) => {
+  if (provider === 'cloudinary') {
+    configureCloudinary();
+    const result = await cloudinary.uploader.destroy(key, {
+      resource_type: resourceType,
+      type: 'private',
+      invalidate: true
+    });
+    if (!['ok', 'not found'].includes(result.result)) {
+      throw new Error(`Cloudinary did not delete the file: ${result.result}`);
+    }
+    return;
+  }
+
+  const client = createS3Client();
   await client.send(new DeleteObjectCommand({
     Bucket: process.env.S3_BUCKET,
     Key: key
   }));
 };
 
-module.exports = { createUploadUrl, createDownloadUrl, deleteObject };
+module.exports = {
+  createUploadUrl,
+  confirmCloudinaryUpload,
+  createDownloadUrl,
+  deleteObject,
+  getProvider
+};

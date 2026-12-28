@@ -61,13 +61,26 @@ document.getElementById('materialForm').addEventListener('submit', async (event)
         sizeBytes: file.size
       })
     });
-    const uploadResponse = await fetch(presigned.uploadUrl, {
-      method: 'PUT',
-      headers: { 'Content-Type': file.type || 'application/octet-stream' },
-      body: file
+    let uploadResult;
+    if (presigned.provider === 'cloudinary') {
+      const uploadBody = new FormData();
+      Object.entries(presigned.uploadFields).forEach(([name, value]) => uploadBody.append(name, String(value)));
+      uploadBody.append('file', file);
+      const uploadResponse = await fetch(presigned.uploadUrl, { method: 'POST', body: uploadBody });
+      if (!uploadResponse.ok) throw new Error('Cloudinary upload failed');
+      uploadResult = await uploadResponse.json();
+    } else {
+      const uploadResponse = await fetch(presigned.uploadUrl, {
+        method: 'PUT',
+        headers: { 'Content-Type': file.type || 'application/octet-stream' },
+        body: file
+      });
+      if (!uploadResponse.ok) throw new Error('Object upload failed');
+    }
+    await SchoolApi.request(`/files/${presigned.assetId}/confirm`, {
+      method: 'PATCH',
+      ...(uploadResult ? { body: JSON.stringify({ resourceType: uploadResult.resource_type }) } : {})
     });
-    if (!uploadResponse.ok) throw new Error('Object upload failed');
-    await SchoolApi.request(`/files/${presigned.assetId}/confirm`, { method: 'PATCH' });
     await SchoolApi.request('/lms/materials', {
       method: 'POST',
       body: JSON.stringify({

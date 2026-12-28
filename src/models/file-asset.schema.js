@@ -10,6 +10,9 @@ const fileAssetSchema = new mongoose.Schema({
     enum: ['course-material', 'assignment-submission', 'profile', 'invoice', 'other']
   },
   key: { type: String, required: true, trim: true },
+  provider: { type: String, enum: ['s3', 'cloudinary'], default: 's3' },
+  resourceType: { type: String, enum: ['image', 'video', 'raw'], default: null },
+  format: { type: String, default: null },
   originalName: { type: String, required: true, trim: true },
   mimeType: { type: String, required: true, trim: true },
   sizeBytes: { type: Number, required: true, min: 0 },

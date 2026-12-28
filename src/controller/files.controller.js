@@ -2,7 +2,12 @@ const FileAsset = require('../models/file-asset.schema');
 const CourseMaterial = require('../models/course-material.schema');
 const { tenantFilter } = require('../middlewares/tenant');
 const { studentCourseMaterialFilter } = require('../services/course-material-access');
-const { createUploadUrl, createDownloadUrl, deleteObject } = require('../services/object-storage.service');
+const {
+  createUploadUrl,
+  confirmCloudinaryUpload,
+  createDownloadUrl,
+  deleteObject
+} = require('../services/object-storage.service');
 
 const allowedPurposes = ['course-material', 'assignment-submission', 'profile', 'invoice', 'other'];
 const allowedMimeTypes = [
@@ -29,7 +34,7 @@ const presignUpload = async (req, res) => {
       return res.status(400).json({ success: false, message: 'File size must be between 1 byte and 25 MB' });
     }
 
-    const { key, uploadUrl } = await createUploadUrl({
+    const upload = await createUploadUrl({
       tenantId: req.tenantId,
       purpose,
       originalName,
@@ -42,14 +47,15 @@ const presignUpload = async (req, res) => {
       owner: req.auth.id,
       ownerModel,
       purpose,
-      key,
+      key: upload.key,
+      provider: upload.provider,
       originalName,
       mimeType,
       sizeBytes: Number(sizeBytes),
       status: 'pending'
     });
 
-    res.status(201).json({ success: true, assetId: asset._id, key, uploadUrl, expiresIn: 900 });
+    res.status(201).json({ success: true, assetId: asset._id, ...upload });
   } catch (error) {
     console.error('Presigned upload error:', error);
     res.status(500).json({ success: false, message: error.message || 'Failed to prepare file upload' });
@@ -60,6 +66,15 @@ const confirmUpload = async (req, res) => {
   try {
     const asset = await FileAsset.findOne(tenantFilter(req, { _id: req.params.assetId }));
     if (!asset) return res.status(404).json({ success: false, message: 'File asset not found' });
+    if (asset.provider === 'cloudinary') {
+      const { resourceType } = req.body || {};
+      if (!['image', 'video', 'raw'].includes(resourceType)) {
+        return res.status(400).json({ success: false, message: 'A valid Cloudinary resource type is required' });
+      }
+      const uploaded = await confirmCloudinaryUpload(asset.key, resourceType);
+      asset.resourceType = uploaded.resourceType;
+      asset.format = uploaded.format;
+    }
     asset.status = 'uploaded';
     await asset.save();
     res.status(200).json({ success: true, asset });
@@ -83,8 +98,13 @@ const getDownloadUrl = async (req, res) => {
         return res.status(403).json({ success: false, message: 'You are not allowed to access this file' });
       }
     }
-    const downloadUrl = await createDownloadUrl(asset.key);
-    res.status(200).json({ success: true, downloadUrl, expiresIn: 900 });
+    const download = await createDownloadUrl({
+      key: asset.key,
+      provider: asset.provider,
+      resourceType: asset.resourceType,
+      format: asset.format
+    });
+    res.status(200).json({ success: true, ...download });
   } catch (error) {
     res.status(500).json({ success: false, message: 'Failed to create download URL' });
   }
@@ -94,7 +114,11 @@ const deleteAsset = async (req, res) => {
   try {
     const asset = await FileAsset.findOne(tenantFilter(req, { _id: req.params.assetId }));
     if (!asset) return res.status(404).json({ success: false, message: 'File asset not found' });
-    await deleteObject(asset.key);
+    await deleteObject({
+      key: asset.key,
+      provider: asset.provider,
+      resourceType: asset.resourceType
+    });
     asset.status = 'deleted';
     await asset.save();
     res.status(200).json({ success: true, message: 'File deleted' });

@@ -720,13 +720,26 @@
           sizeBytes: file.size
         })
       });
-      const uploaded = await fetch(prepared.uploadUrl, {
-        method: 'PUT',
-        headers: { 'Content-Type': file.type },
-        body: file
+      let uploadResult;
+      if (prepared.provider === 'cloudinary') {
+        const body = new FormData();
+        Object.entries(prepared.uploadFields).forEach(([name, value]) => body.append(name, String(value)));
+        body.append('file', file);
+        const uploaded = await fetch(prepared.uploadUrl, { method: 'POST', body });
+        if (!uploaded.ok) throw new Error(`File upload failed (${uploaded.status})`);
+        uploadResult = await uploaded.json();
+      } else {
+        const uploaded = await fetch(prepared.uploadUrl, {
+          method: 'PUT',
+          headers: { 'Content-Type': file.type },
+          body: file
+        });
+        if (!uploaded.ok) throw new Error(`File upload failed (${uploaded.status})`);
+      }
+      await SchoolApi.request(`/files/${encodeURIComponent(prepared.assetId)}/confirm`, {
+        method: 'PATCH',
+        ...(uploadResult ? { body: JSON.stringify({ resourceType: uploadResult.resource_type }) } : {})
       });
-      if (!uploaded.ok) throw new Error(`File upload failed (${uploaded.status})`);
-      await SchoolApi.request(`/files/${encodeURIComponent(prepared.assetId)}/confirm`, { method: 'PATCH' });
       return { key: prepared.key, assetId: prepared.assetId };
     }
 
