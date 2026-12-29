@@ -220,8 +220,9 @@ const publishExamResult = async (req, res) => {
         attempt,
         student,
         score,
-        published: true,
-        publishedAt: new Date(),
+        // Only an administrator's entry is released; staff marks wait for approval
+        published: req.auth.role === 'admin' || req.auth.role === 'superadmin',
+        publishedAt: ['admin', 'superadmin'].includes(req.auth.role) ? new Date() : null,
         gradedBy: req.auth.id
       },
       { new: true, upsert: true, runValidators: true, setDefaultsOnInsert: true }
