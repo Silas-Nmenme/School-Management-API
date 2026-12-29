@@ -43,6 +43,7 @@ const supportSchema = new mongoose.Schema({
     enum: ['Pending', 'In Progress', 'Resolved', 'Closed'],
     default: 'Pending'
   },
+  replies: [{ _id: false, name: String, body: String, at: { type: Date, default: Date.now } }],
   createdAt: {
     type: Date,
     default: Date.now

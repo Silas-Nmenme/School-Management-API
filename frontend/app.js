@@ -5,7 +5,7 @@
   const routes = new Set([
     'home', 'school-register', 'login', 'register', 'reset', 'track', 'change-password',
     'platform', 'admin', 'staff', 'student', 'academics', 'lms', 'library', 'exams', 'payments', 'applications',
-    'console', 'helpdesk', 'billing', 'setup', 'people', 'catalogue', 'requests', 'settings', 'reports', 'profile', 'contact', 'visit', 'support', 'files'
+    'console', 'helpdesk', 'billing', 'setup', 'people', 'catalogue', 'requests', 'settings', 'reports', 'profile', 'contact', 'visit', 'support', 'files', 'teaching', 'finance-overview', 'results', 'approvals'
   ]);
 
   const state = {
@@ -46,6 +46,8 @@
     if (role === 'admin') return 'admin';
     if (role === 'superadmin') return 'platform';
     if (role === 'student') return 'student';
+    if (role === 'lecturer') return 'teaching';
+    if (role === 'finance') return 'finance-overview';
     if (role === 'moderator') return 'applications';
     if (['staff', 'teacher', 'lecturer', 'administrator', 'finance', 'librarian'].includes(role)) return 'staff';
     return 'home';
@@ -568,6 +570,7 @@
       { route: 'academics', icon: '◷', label: 'Courses' },
       { route: 'lms', icon: '▤', label: 'Learning' },
       { route: 'exams', icon: '◈', label: 'Examinations' },
+      { route: 'results', icon: '✓', label: 'Results' },
       { route: 'files', icon: '↥', label: 'Files' },
       { route: 'payments', icon: '₦', label: 'Finance' },
       { route: 'profile', icon: '◎', label: 'Profile' },
@@ -823,6 +826,10 @@
       case 'contact':
       case 'visit':
       case 'support':
+      case 'teaching':
+      case 'results':
+      case 'approvals':
+      case 'finance-overview':
       case 'files':
         if (window.SchoolWorkspaces) {
           await window.SchoolWorkspaces.render(route);
