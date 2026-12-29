@@ -61,8 +61,11 @@
         { route: 'finance-overview', icon: '◫', label: 'Finance overview' },
         { route: 'requests', icon: '✉', label: 'Requests' },
         { route: 'support', icon: '✉', label: 'Support inbox' },
+<<<<<<< HEAD
         { route: 'approvals', icon: '✓', label: 'Result approval' },
         { route: 'results', icon: '▤', label: 'Transcripts' },
+=======
+>>>>>>> 33ab8da5159e0514899209041c664397e5e5c33a
         { route: 'reports', icon: '▤', label: 'Reports' },
         { route: 'settings', icon: '⚙', label: 'Settings' }
       ];
@@ -989,8 +992,11 @@
         case 'contact': return renderContact();
         case 'visit': return renderVisit();
         case 'support': return isSignedIn(['student', 'admin', 'staff', 'teacher', 'administrator']) && window.EdvoraDesk.support(page);
+<<<<<<< HEAD
         case 'results': return isSignedIn(['student', 'admin']) && window.EdvoraDesk.results(page);
         case 'approvals': return isSignedIn(['admin']) && window.EdvoraDesk.approvals(page);
+=======
+>>>>>>> 33ab8da5159e0514899209041c664397e5e5c33a
         case 'teaching': return isSignedIn(['lecturer', 'teacher', 'staff']) && window.EdvoraDesk.teaching(page);
         case 'finance-overview': return isSignedIn(['finance', 'admin']) && window.EdvoraDesk.finance(page);
         case 'register': return renderPublicStudentRegistration();

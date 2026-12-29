@@ -47,6 +47,7 @@
       + panel('Overdue invoices', table(['Invoice', 'Description', 'Balance', 'Due'], live.filter(late).map((i) => [i.invoiceNumber, i.description, `${i.currency} ${(i.balanceMinor / 100).toLocaleString()}`, new Date(i.dueAt).toLocaleDateString()]), 'Nothing overdue.'));
   });
 
+<<<<<<< HEAD
   function approvals(page) {
     return load(page, 'Result approval', '/desk/results/pending', ({ results }) => results.length
       ? panel('Awaiting approval', `<form id="approve-form"><p><label><input type="checkbox" data-all> Select all</label></p>${results.map((r) => `<p><label><input type="checkbox" name="result" value="${h(r._id)}" data-score="${h(r.score)}"> ${h(r.student?.studentId)} · ${h(r.student?.Firstname)} ${h(r.student?.Lastname)} · ${h(r.exam?.title)} · <strong>${h(r.score)}/${h(r.exam?.maxScore)}</strong></label></p>`).join('')}<button class="btn btn-primary" type="submit">Approve selected</button></form>`)
@@ -88,6 +89,8 @@
     }
   });
 
+=======
+>>>>>>> 33ab8da5159e0514899209041c664397e5e5c33a
   document.addEventListener('submit', async (event) => {
     const form = event.target.closest('[data-reply]');
     if (!form) return;
@@ -104,5 +107,9 @@
     }
   });
 
+<<<<<<< HEAD
   window.EdvoraDesk = { support, teaching, finance, approvals, results };
+=======
+  window.EdvoraDesk = { support, teaching, finance };
+>>>>>>> 33ab8da5159e0514899209041c664397e5e5c33a
 })();

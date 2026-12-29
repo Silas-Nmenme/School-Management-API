@@ -58,6 +58,7 @@ router.get('/my-courses', requireRole('lecturer', 'teacher', 'staff'), run(async
   });
 }));
 
+<<<<<<< HEAD
 const Result = require('../models/exam-result.schema');
 const Student = require('../models/student.schema');
 const { buildTranscript } = require('../services/transcript');
@@ -93,4 +94,6 @@ router.get('/transcript', requireRole('student', 'admin'), run(async (req, res) 
   res.json({ student, ...buildTranscript(results) });
 }));
 
+=======
+>>>>>>> 33ab8da5159e0514899209041c664397e5e5c33a
 module.exports = router;

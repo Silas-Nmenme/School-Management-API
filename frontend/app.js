@@ -5,7 +5,11 @@
   const routes = new Set([
     'home', 'school-register', 'login', 'register', 'reset', 'track', 'change-password',
     'platform', 'admin', 'staff', 'student', 'academics', 'lms', 'library', 'exams', 'payments', 'applications',
+<<<<<<< HEAD
     'console', 'helpdesk', 'billing', 'setup', 'people', 'catalogue', 'requests', 'settings', 'reports', 'profile', 'contact', 'visit', 'support', 'files', 'teaching', 'finance-overview', 'results', 'approvals'
+=======
+    'console', 'helpdesk', 'billing', 'setup', 'people', 'catalogue', 'requests', 'settings', 'reports', 'profile', 'contact', 'visit', 'support', 'files', 'teaching', 'finance-overview'
+>>>>>>> 33ab8da5159e0514899209041c664397e5e5c33a
   ]);
 
   const state = {
@@ -827,8 +831,11 @@
       case 'visit':
       case 'support':
       case 'teaching':
+<<<<<<< HEAD
       case 'results':
       case 'approvals':
+=======
+>>>>>>> 33ab8da5159e0514899209041c664397e5e5c33a
       case 'finance-overview':
       case 'files':
         if (window.SchoolWorkspaces) {
