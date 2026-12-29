@@ -58,7 +58,9 @@
         { route: 'exams', icon: '◈', label: 'Examinations' },
         { route: 'files', icon: '↥', label: 'Files' },
         { route: 'payments', icon: '₦', label: 'Finance' },
+        { route: 'finance-overview', icon: '◫', label: 'Finance overview' },
         { route: 'requests', icon: '✉', label: 'Requests' },
+        { route: 'support', icon: '✉', label: 'Support inbox' },
         { route: 'reports', icon: '▤', label: 'Reports' },
         { route: 'settings', icon: '⚙', label: 'Settings' }
       ];
@@ -77,6 +79,9 @@
       if (['staff', 'teacher', 'lecturer'].includes(role())) {
         items.push({ route: 'files', icon: '↥', label: 'Files' });
       }
+      if (['staff', 'teacher', 'administrator'].includes(role())) items.push({ route: 'support', icon: '✉', label: 'Support inbox' });
+      if (['lecturer', 'teacher', 'staff'].includes(role())) items.push({ route: 'teaching', icon: '◫', label: 'My courses' });
+      if (role() === 'finance') items.push({ route: 'finance-overview', icon: '◫', label: 'Overview' });
       if (role() === 'finance') items.push({ route: 'payments', icon: '₦', label: 'Finance' });
       items.push({ route: 'profile', icon: '⚙', label: 'Account' });
       return items;
@@ -980,7 +985,9 @@
         case 'profile': return renderProfile();
         case 'contact': return renderContact();
         case 'visit': return renderVisit();
-        case 'support': return renderSupport();
+        case 'support': return isSignedIn(['student', 'admin', 'staff', 'teacher', 'administrator']) && window.EdvoraDesk.support(page);
+        case 'teaching': return isSignedIn(['lecturer', 'teacher', 'staff']) && window.EdvoraDesk.teaching(page);
+        case 'finance-overview': return isSignedIn(['finance', 'admin']) && window.EdvoraDesk.finance(page);
         case 'register': return renderPublicStudentRegistration();
         case 'files': return renderFiles();
         case 'library': return renderLibrary();
@@ -1343,7 +1350,7 @@
         } else if (id === 'support-form') {
           await SchoolApi.request('/support/request', { method: 'POST', body: JSON.stringify(data) });
           SchoolApp.toast('Support request submitted');
-          form.reset();
+          await window.EdvoraDesk.support(page);
         } else if (id === 'student-profile-form') {
           data.age = Number(data.age);
           await SchoolApi.request('/students/profile', { method: 'PUT', body: JSON.stringify(data) });

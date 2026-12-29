@@ -5,7 +5,7 @@
   const routes = new Set([
     'home', 'school-register', 'login', 'register', 'reset', 'track', 'change-password',
     'platform', 'admin', 'staff', 'student', 'academics', 'lms', 'library', 'exams', 'payments', 'applications',
-    'console', 'helpdesk', 'billing', 'setup', 'people', 'catalogue', 'requests', 'settings', 'reports', 'profile', 'contact', 'visit', 'support', 'files'
+    'console', 'helpdesk', 'billing', 'setup', 'people', 'catalogue', 'requests', 'settings', 'reports', 'profile', 'contact', 'visit', 'support', 'files', 'teaching', 'finance-overview'
   ]);
 
   const state = {
@@ -46,6 +46,8 @@
     if (role === 'admin') return 'admin';
     if (role === 'superadmin') return 'platform';
     if (role === 'student') return 'student';
+    if (role === 'lecturer') return 'teaching';
+    if (role === 'finance') return 'finance-overview';
     if (role === 'moderator') return 'applications';
     if (['staff', 'teacher', 'lecturer', 'administrator', 'finance', 'librarian'].includes(role)) return 'staff';
     return 'home';
@@ -823,6 +825,8 @@
       case 'contact':
       case 'visit':
       case 'support':
+      case 'teaching':
+      case 'finance-overview':
       case 'files':
         if (window.SchoolWorkspaces) {
           await window.SchoolWorkspaces.render(route);
