@@ -10,6 +10,7 @@ router.post('/schools/:tenantId/trial', c.extendTrial);
 router.post('/schools/:tenantId/payments', c.recordPayment);
 router.post('/schools/:tenantId/reminder', c.remind);
 router.get('/plans', c.listPlans);
+router.post('/plans/starters', c.addStarterPlans);
 router.put('/plans/:key', c.savePlan);
 router.get('/overdue', c.overdue);
 router.get('/tickets', c.listTickets);

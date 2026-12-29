@@ -21,4 +21,17 @@ const notify = async (tenant, subject, text) => {
   }
 };
 
-module.exports = { audit, notify, esc };
+// Everything a school may use on a plan. An empty feature list means all features.
+const planAccess = (plan) => ({ 'limits.students': plan.studentLimit, 'limits.staff': plan.staffLimit, 'limits.courses': plan.courseLimit, features: [] });
+
+// Tells the platform owners by email that a school says it has paid
+const notifyOwners = async (subject, message) => {
+  try {
+    const owners = await require('../models/admin.schema').find({ role: 'superadmin', tenant: null, isActive: { $ne: false } }).select('email');
+    for (const owner of owners) await getEmailService().sendEmail(owner.email, subject, `<p>${esc(message)}</p>`);
+  } catch (error) {
+    console.error('Owner email error:', error.message);
+  }
+};
+
+module.exports = { audit, notify, notifyOwners, planAccess, esc };

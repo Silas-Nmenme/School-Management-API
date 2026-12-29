@@ -100,10 +100,14 @@
     try {
       const d = await api('/billing'), s = d.subscription || {};
       const waiting = d.transfers.some((t) => t.status === 'pending');
-      target.innerHTML = panel('Current plan', `<p><strong>${h(s.plan || 'None')}</strong>, ${h(String(s.status || '').replace('_', ' '))}. ${s.plan === 'trial' ? 'Trial ends' : 'Paid until'} ${day(s.plan === 'trial' ? s.trialEndsAt : s.currentPeriodEndsAt)}.</p>`)
-        + panel('Pay for a plan by bank transfer', !d.bankAccount || !d.plans.length ? '<p>Plan payments are not set up yet. Contact platform support.</p>'
-          : waiting ? '<p>Your payment is awaiting confirmation. We will email you.</p>'
-            : `${bank(d.bankAccount)}<form data-bl-form="plan-transfer"><div class="form-grid"><label class="field">Plan<select name="plan">${d.plans.map((p) => `<option value="${h(p.key)}">${h(p.key)}: ${cash(p.priceMinor)} per month, ${p.studentLimit} students</option>`).join('')}</select></label>${input('Months', 'months', 'type="number" min="1" max="36" value="1"')}${input('Name on the sending account', 'payerName', 'maxlength="100"')}${input('Transfer reference or session ID', 'reference', 'maxlength="100"')}</div><p class="muted">Send the monthly price multiplied by the number of months.</p><button class="btn btn-primary">I have sent the money</button></form>`)
+      const limits = s.limits || {}, used = d.usage || {};
+      const missing = [!d.plans.length && 'plan prices', !d.bankAccount && 'the bank account to pay into'].filter(Boolean);
+      target.innerHTML = panel('Current plan', `<p><strong>${h(s.plan || 'None')}</strong>, ${h(String(s.status || '').replace('_', ' '))}. ${s.plan === 'trial' ? 'Trial ends' : 'Paid until'} ${day(s.plan === 'trial' ? s.trialEndsAt : s.currentPeriodEndsAt)}.</p>`
+          + table(['', 'Used', 'Limit'], ['students', 'staff', 'courses'].map((k) => [k, used[k] ?? 0, limits[k] ?? 'No limit']), ''))
+        + panel('Available plans', table(['Plan', 'Price per month', 'Students', 'Staff', 'Courses'], d.plans.map((p) => [`<strong>${h(p.key)}</strong>`, cash(p.priceMinor), p.studentLimit, p.staffLimit ?? 10, p.courseLimit ?? 50]), 'No plans have been published yet.'))
+        + panel('Pay by bank transfer', missing.length ? `<p>You cannot pay yet: platform support still has to add ${missing.join(' and ')}.</p><button class="btn btn-sm btn-outline" data-route="helpdesk">Contact platform support</button>`
+          : waiting ? '<p>We have your payment notice. Your plan changes as soon as it is confirmed, and you will get an email.</p>'
+            : `<p>1. Transfer the money to this account.</p>${bank(d.bankAccount)}<p>2. Tell us you have paid.</p><form data-bl-form="plan-transfer"><div class="form-grid"><label class="field">Plan<select name="plan">${d.plans.map((p) => `<option value="${h(p.key)}">${h(p.key)}: ${cash(p.priceMinor)} per month</option>`).join('')}</select></label>${input('Months', 'months', 'type="number" min="1" max="36" value="1"')}${input('Name on the sending account', 'payerName', 'maxlength="100"')}${input('Transfer reference or session ID', 'reference', 'maxlength="100"')}</div><p class="muted">Send the monthly price multiplied by the number of months.</p><button class="btn btn-primary">I have made the payment</button></form>`)
         + panel('Your transfers', table(['Date', 'Plan', 'Amount', 'Status'], d.transfers.map((t) => [day(t.createdAt), h(t.plan), cash(t.amountMinor), t.status === 'rejected' ? `Rejected: ${h(t.rejectionReason)}` : h(t.status)]), 'No transfers yet.'));
     } catch (error) { target.innerHTML = `<div class="platform-alert" role="alert">${h(error.message)}</div>`; }
   }

@@ -51,10 +51,13 @@
         return panel(`${key[0].toUpperCase()}${key.slice(1)} plan${p ? '' : ' (not set up)'}`, form('plan',
           field('Price per month (₦)', 'price', `type="number" min="0" step="0.01" required value="${p ? p.priceMinor / 100 : ''}"`)
           + field('Student limit', 'studentLimit', `type="number" min="0" required value="${p?.studentLimit ?? ''}"`)
+          + field('Staff limit', 'staffLimit', `type="number" min="0" required value="${p?.staffLimit ?? 10}"`)
+          + field('Course limit', 'courseLimit', `type="number" min="0" required value="${p?.courseLimit ?? 50}"`)
           + (key === 'trial' ? field('Trial length (days)', 'trialDays', `type="number" min="0" max="365" required value="${p?.trialDays ?? 30}"`) : '')
-          + '<label><input type="checkbox" name="applyToExisting"> Apply this student limit to schools already on the plan</label>', 'Save plan', `data-key="${key}"`));
+          + '<label><input type="checkbox" name="applyToExisting"> Apply these limits to schools already on the plan</label>', 'Save plan', `data-key="${key}"`));
       }).join('');
-      return await EdvoraBilling.platformSection() + panel('Overdue accounts', table(['School', 'Plan', 'Status', 'Ended', ''], od.items.filter((s) => s.tenant).map((s) => [
+      const setup = plans.some((p) => p.key !== 'trial' && p.priceMinor > 0) ? '' : panel('Schools cannot see any plans yet', '<p>Load suggested plans, then edit the prices and limits to what you want to charge.</p><button class="btn btn-primary" data-sa-starters>Load starter plans</button>');
+      return setup + await EdvoraBilling.platformSection() + panel('Overdue accounts', table(['School', 'Plan', 'Status', 'Ended', ''], od.items.filter((s) => s.tenant).map((s) => [
         link(`tab=school&id=${h(s.tenant._id)}`, h(s.tenant.name)), words(s.plan), words(s.status),
         day(s.status === 'trial' ? s.trialEndsAt : s.currentPeriodEndsAt),
         `<button class="btn btn-sm btn-secondary" data-sa-remind="${h(s.tenant._id)}">Email reminder</button>`]), 'No accounts are overdue.') + pager(od, 'overdue')) + planForms;
@@ -118,6 +121,13 @@
     const mine = ++version;
     let html;
     try { html = await views[tab](); } catch (error) { html = `<div class="platform-alert" role="alert">${h(error.message)}</div>`; }
+    if (!isHelp && tab !== 'billing') {
+      try {
+        const [{ total }, { bankAccount }] = await Promise.all([api('/platform/transfers'), api('/platform/bank-account')]);
+        const note = total ? `${total} plan payment(s) are waiting for your confirmation.` : !bankAccount ? 'Add your bank account so schools can pay for plans.' : '';
+        if (note) html = `<div class="platform-alert">${note} <a href="#/console?tab=billing">Open plans and billing</a></div>${html}`;
+      } catch (_) { /* the page still works without the reminder */ }
+    }
     const target = document.getElementById('sa-view');
     if (mine === version && target) target.innerHTML = html;
   }
@@ -136,10 +146,11 @@
   }
 
   document.addEventListener('click', async (event) => {
-    const el = event.target.closest('[data-sa-page],[data-sa-users],[data-sa-action],[data-sa-remind]');
+    const el = event.target.closest('[data-sa-starters],[data-sa-page],[data-sa-users],[data-sa-action],[data-sa-remind]');
     if (!el) return;
     const { saPage, saUsers, saAction, saRemind, id } = el.dataset;
     try {
+      if ('saStarters' in el.dataset) { const d = await api('/platform/plans/starters', 'POST', {}); toast(`${d.added} plan(s) added. Check the prices.`); }
       if (saPage) { const [k, n] = saPage.split(':'); pages[k] = Number(n); }
       if (saUsers) { userType = saUsers; pages.users = 1; }
       if (saAction && !await act(id, saAction)) return;

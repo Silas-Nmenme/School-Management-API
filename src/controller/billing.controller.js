@@ -6,7 +6,7 @@ const Payment = require('../models/payment.schema');
 const Subscription = require('../models/subscription.schema');
 const { Plan, PlanTransfer, PlatformSetting, PlatformPayment } = require('../models/platform.schema');
 const { handle, fail, text, whole, school, applyPlanPayment, paged } = require('./platform.controller');
-const { audit, notify } = require('../services/platform.service');
+const { audit, notify, notifyOwners } = require('../services/platform.service');
 const { emailStudent, money } = require('../services/student-mail');
 
 const OPEN = ['issued', 'partially_paid', 'overdue'];
@@ -100,7 +100,9 @@ const myBilling = handle(async (req) => {
     PlanTransfer.find({ tenant: req.tenantId }).sort({ createdAt: -1 }).limit(20).lean(),
     PlatformPayment.find({ tenant: req.tenantId }).sort({ paidAt: -1 }).limit(20).lean()
   ]);
-  return { plans, subscription, bankAccount: complete(setting?.bankAccount), transfers, payments };
+  const count = (name) => require(`../models/${name}.schema`).countDocuments({ tenant: req.tenantId, ...(name === 'course' && { seeded: { $ne: true } }) });
+  const [students, staff, courses] = await Promise.all(['student', 'staff', 'course'].map(count));
+  return { usage: { students, staff, courses }, plans, subscription, bankAccount: complete(setting?.bankAccount), transfers, payments };
 });
 
 const submitPlanTransfer = handle(async (req) => {
@@ -114,6 +116,8 @@ const submitPlanTransfer = handle(async (req) => {
   if (await PlatformPayment.exists({ reference })) throw fail(409, 'That reference has already been used');
   // The amount comes from the saved price, never from the browser
   const transfer = await PlanTransfer.create({ tenant: req.tenantId, plan: plan.key, months, amountMinor: plan.priceMinor * months, payerName: text(b.payerName, 100, 'Sender name'), reference });
+  await notifyOwners('A school has reported a plan payment',
+    `${req.tenant.name} says it sent NGN ${(transfer.amountMinor / 100).toLocaleString('en-NG')} for ${months} month(s) of ${plan.key}. Reference: ${reference}. Check your bank account, then confirm it under Console, Plans and billing.`);
   return { transfer };
 });
 

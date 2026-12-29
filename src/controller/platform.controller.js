@@ -5,7 +5,7 @@ const Admin = require('../models/admin.schema');
 const Staff = require('../models/staff.schema');
 const Student = require('../models/student.schema');
 const { Plan, PlatformPayment, PlatformTicket, Announcement, AuditLog } = require('../models/platform.schema');
-const { audit, notify } = require('../services/platform.service');
+const { audit, notify, planAccess } = require('../services/platform.service');
 
 const DAY = 86400000;
 const fail = (status, message) => Object.assign(new Error(message), { status });
@@ -138,15 +138,32 @@ const savePlan = handle(async (req) => {
   const update = {
     priceMinor: Math.round(price * 100),
     studentLimit: whole(b.studentLimit, 0, 1000000, 'Student limit'),
-    trialDays: whole(b.trialDays ?? 30, 0, 365, 'Trial days')
+    trialDays: whole(b.trialDays ?? 30, 0, 365, 'Trial days'),
+    staffLimit: whole(b.staffLimit ?? 10, 0, 100000, 'Staff limit'),
+    courseLimit: whole(b.courseLimit ?? 50, 0, 100000, 'Course limit')
   };
   const plan = await Plan.findOneAndUpdate({ key }, update, { new: true, upsert: true, runValidators: true, setDefaultsOnInsert: true });
   let schoolsUpdated = 0;
   if (b.applyToExisting === true) {
-    schoolsUpdated = (await Subscription.updateMany({ plan: key }, { 'limits.students': plan.studentLimit })).modifiedCount;
+    schoolsUpdated = (await Subscription.updateMany({ plan: key }, planAccess(plan))).modifiedCount;
   }
   await audit(req, 'plan.save', null, `${key}: NGN ${price} per month, ${plan.studentLimit} students, ${plan.trialDays} trial days; ${schoolsUpdated} schools updated`);
   return { plan, schoolsUpdated };
+});
+
+// Suggested starting plans. Only adds the ones not saved yet; the owner can edit every value.
+const starters = [
+  { key: 'basic', priceMinor: 1500000, studentLimit: 300, staffLimit: 30, courseLimit: 200 },
+  { key: 'standard', priceMinor: 3500000, studentLimit: 1000, staffLimit: 100, courseLimit: 600 },
+  { key: 'premium', priceMinor: 7500000, studentLimit: 3000, staffLimit: 300, courseLimit: 2000 },
+  { key: 'enterprise', priceMinor: 15000000, studentLimit: 10000, staffLimit: 1000, courseLimit: 10000 }
+];
+const addStarterPlans = handle(async (req) => {
+  const existing = await Plan.distinct('key');
+  const added = starters.filter((p) => !existing.includes(p.key));
+  if (added.length) await Plan.insertMany(added);
+  await audit(req, 'plan.starters', null, added.length ? `Added: ${added.map((p) => p.key).join(', ')}` : 'Nothing to add');
+  return { added: added.length };
 });
 
 const extendTrial = handle(async (req) => {
@@ -192,7 +209,7 @@ const applyPlanPayment = async (req, tenant, plan, months, amountMinor, method, 
   const end = addMonths(start, months);
   const payment = await PlatformPayment.create({ tenant: tenant._id, plan: plan.key, amountMinor, method, reference, months, periodStart: start, periodEnd: end });
   await Subscription.findOneAndUpdate({ tenant: tenant._id },
-    { plan: plan.key, status: 'active', currentPeriodEndsAt: end, 'limits.students': plan.studentLimit },
+    { plan: plan.key, status: 'active', currentPeriodEndsAt: end, ...planAccess(plan) },
     { upsert: true, setDefaultsOnInsert: true });
   const paid = `NGN ${(amountMinor / 100).toLocaleString('en-NG')}`;
   await audit(req, 'payment.record', tenant._id, `${tenant.name}: ${paid} for ${months} month(s) of ${plan.key}, ref ${reference}`);
@@ -272,4 +289,4 @@ const listAudit = handle(async (req) => {
   return paged(req, AuditLog, filter, (q) => q.populate('tenant', 'name'));
 });
 
-module.exports = { applyPlanPayment, school, whole, handle, fail, text, paged, charts, details, users, legacyStatus, listPlans, savePlan, extendTrial, recordPayment, overdue, remind, listTickets, updateTicket, listAnnouncements, announce, listAudit, overdueFilter };
+module.exports = { addStarterPlans, applyPlanPayment, school, whole, handle, fail, text, paged, charts, details, users, legacyStatus, listPlans, savePlan, extendTrial, recordPayment, overdue, remind, listTickets, updateTicket, listAnnouncements, announce, listAudit, overdueFilter };

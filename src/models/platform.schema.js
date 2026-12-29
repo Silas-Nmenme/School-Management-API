@@ -10,6 +10,8 @@ const plan = new Schema({
   priceMinor: { type: Number, required: true, min: 0 },
   currency: { type: String, default: 'NGN' },
   studentLimit: { type: Number, required: true, min: 0 },
+  staffLimit: { type: Number, min: 0, default: 10 },
+  courseLimit: { type: Number, min: 0, default: 50 },
   trialDays: { type: Number, default: 30, min: 0, max: 365 }
 }, opts);
 
