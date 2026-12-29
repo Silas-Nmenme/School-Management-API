@@ -20,6 +20,9 @@ const listInvoiceStudents = async (req, res) => {
   }
 };
 
+const Tenant = require('../models/tenant.schema');
+const { notifyStudents } = require('../services/notify-students');
+
 const createInvoice = async (req, res) => {
   try {
     const { student, description, currency = 'NGN', amountMinor, dueAt } = req.body;
@@ -41,6 +44,7 @@ const createInvoice = async (req, res) => {
       issuedAt: new Date(),
       dueAt: dueAt ? new Date(dueAt) : null
     });
+    if (student) await notifyStudents(req.tenantId, [student], 'New invoice', `${description} has been added to your account.`);
     res.status(201).json({ success: true, invoice });
   } catch (error) {
     res.status(500).json({ success: false, message: 'Failed to create invoice' });
@@ -155,6 +159,13 @@ const initializePayment = async (req, res) => {
       return res.status(503).json({ success: false, message: 'Flutterwave is not configured for this school' });
     }
 
+    // Without the school's own subaccount the money would land in the platform's account
+    const school = req.tenant?.gateway ? req.tenant : await Tenant.findById(req.tenantId).select('gateway');
+    const subaccount = school?.gateway?.[`${provider}Subaccount`];
+    if (!subaccount) {
+      return res.status(409).json({ success: false, message: 'Online payment is not set up for this school yet. Please pay by bank transfer.' });
+    }
+
     const providerReference = `${provider}-${invoice.invoiceNumber}-${crypto.randomBytes(6).toString('hex')}`;
     const payment = await Payment.create({
       tenant: req.tenantId,
@@ -181,6 +192,8 @@ const initializePayment = async (req, res) => {
           reference: providerReference,
           currency: invoice.currency,
           callback_url: callbackUrl,
+          subaccount,
+          bearer: 'subaccount',
           metadata: { tenantId: String(req.tenantId), invoiceId: String(invoice._id) }
         })
       });
@@ -201,6 +214,7 @@ const initializePayment = async (req, res) => {
           amount: balanceMinor / 100,
           currency: invoice.currency,
           redirect_url: callbackUrl,
+          subaccounts: [{ id: subaccount }],
           customer: { email: payerEmail },
           meta: { tenantId: String(req.tenantId), invoiceId: String(invoice._id) }
         })

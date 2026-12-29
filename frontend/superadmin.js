@@ -76,6 +76,7 @@
           + (s.plan === 'trial' ? form('trial', field('Extend trial by (days)', 'days', 'type="number" min="1" max="180" required'), 'Extend trial', `data-id="${h(t._id)}"`) : ''))
         + panel('Subscription payments to the platform', table(['Date', 'Amount', 'Plan', 'Method', 'Reference', 'Covers until'], d.payments.map((x) => [day(x.paidAt), naira(x.amountMinor), words(x.plan), words(x.method), h(x.reference), day(x.periodEnd)]), 'No subscription payments recorded.')
           + '<h4>Record a payment or renewal you have received</h4>' + form('payment', select('Plan', 'plan', ['basic', 'standard', 'premium', 'enterprise']) + field('Months', 'months', 'type="number" min="1" max="36" value="1" required') + field('Amount received (₦)', 'amount', 'type="number" min="1" step="0.01" required') + select('Method', 'method', ['bank_transfer', 'pos', 'cash', 'online']) + field('Payment reference', 'reference', 'required maxlength="100"'), 'Record payment', `data-id="${h(t._id)}"`))
+        + panel('Online fee payments', '<p class="muted">Create a subaccount for this school in your Paystack or Flutterwave dashboard and paste its code. Online payment stays off for the school until you do.</p>' + form('gateway', field('Paystack subaccount code', 'paystackSubaccount', `value="${h(t.gateway?.paystackSubaccount)}"`) + field('Flutterwave subaccount ID', 'flutterwaveSubaccount', `value="${h(t.gateway?.flutterwaveSubaccount)}"`), 'Save codes', `data-id="${h(t._id)}"`))
         + panel('Users', `<div class="toolbar-actions">${['admins', 'staff', 'students'].map((x) => `<button class="btn btn-sm ${x === userType ? 'btn-primary' : 'btn-outline'}" data-sa-users="${x}">${x} (${d.totals[x]})</button>`).join('')}</div>`
           + table(['Name', 'Email', 'Role or ID'], u.items.map((x) => [h(x.name || `${x.firstName || x.Firstname || ''} ${x.lastName || x.Lastname || ''}`), h(x.email), h(x.role || x.studentId || '')]), 'No users of this type.') + pager(u, 'users'))
         + panel('Support tickets', table(['Subject', 'Status', 'Updated'], d.tickets.map((x) => [h(x.subject), words(x.status), day(x.updatedAt)]), 'No tickets.'))
@@ -169,6 +170,7 @@
     try {
       const calls = {
         plan: () => api(`/platform/plans/${key}`, 'PUT', { ...body, applyToExisting: fd.has('applyToExisting') }),
+        gateway: () => api(`/platform/schools/${id}/gateway`, 'PUT', body),
         trial: () => api(`/platform/schools/${id}/trial`, 'POST', body),
         payment: () => api(`/platform/schools/${id}/payments`, 'POST', body),
         ticket: () => api(`/platform/tickets/${id}`, 'PATCH', body),

@@ -56,6 +56,8 @@ const tenantSchema = new mongoose.Schema({
   },
   // Shown to students on their invoices. Never returned by the public school lookup.
   bankAccount: { bankName: String, accountName: String, accountNumber: String },
+  // The school's own subaccount with each payment provider, so online fees settle to the school
+  gateway: { paystackSubaccount: String, flutterwaveSubaccount: String },
   statusReason: { type: String, trim: true, default: '' },
   customDomains: [{
     type: String,

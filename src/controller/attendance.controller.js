@@ -5,6 +5,7 @@ const Session = require('../models/attendance-session.schema');
 const CourseOffering = require('../models/course-offering.schema');
 const CourseRegistration = require('../models/course-registration.schema');
 const { handle, fail, whole } = require('./platform.controller');
+const { notifyStudents } = require('../services/notify-students');
 
 const teaching = ['staff', 'teacher', 'lecturer'];
 const valid = (id) => (mongoose.isValidObjectId(id) ? id : null);
@@ -60,6 +61,8 @@ const openSession = handle(async (req) => {
   const opensAt = new Date();
   if (await Session.exists({ tenant: req.tenantId, offering: offering._id, closesAt: { $gt: opensAt } })) throw fail(409, 'Attendance is already open for this course');
   const session = await Session.create({ tenant: req.tenantId, offering: offering._id, opensAt, closesAt: new Date(opensAt.getTime() + minutes * 60000), code: req.body?.requireCode ? String(crypto.randomInt(1000, 10000)) : null });
+  const students = await CourseRegistration.distinct('student', { tenant: req.tenantId, offering: offering._id, status: 'registered' });
+  await notifyStudents(req.tenantId, students, 'Attendance is open', `Mark your attendance within ${minutes} minutes.`);
   return { session };
 });
 

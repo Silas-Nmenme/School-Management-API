@@ -103,6 +103,7 @@ app.use('/api/payments', paymentsRoutes);
 app.use('/api/exams', examsRoutes);
 app.use('/api/platform', require('./src/routes/platform.routes.js'));
 app.use('/api/billing', require('./src/routes/billing.routes.js'));
+app.use('/api/tools', require('./src/routes/school-tools.routes.js'));
 app.use('/api/helpdesk', require('./src/routes/helpdesk.routes.js'));
 
 app.use(express.static(path.join(__dirname, 'frontend')));

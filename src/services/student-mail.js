@@ -8,6 +8,7 @@ const money = (currency, minor) => `${currency} ${(minor / 100).toLocaleString('
 const emailStudent = async (studentId, subject, message) => {
   try {
     const student = studentId && await Student.findById(studentId).select('email Firstname tenant');
+    if (student) await require('./notify-students').notifyStudents(student.tenant, [student._id], subject, message);
     if (!student?.email) return false;
     const Tenant = require('../models/tenant.schema');
     const tenant = await Tenant.findById(student.tenant).select('slug');

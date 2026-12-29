@@ -85,6 +85,12 @@ const acceptApplicationAndProvisionStudent = async (req, application, { age, adm
       throw new AdmissionAccountError('A student account already exists for this email. Review the account before accepting this application.', 409);
     }
 
+    const subscription = await require('../models/subscription.schema').findOne(tenantFilter(req)).select('limits');
+    const limit = subscription?.limits?.students;
+    if (limit != null && await Student.countDocuments(tenantFilter(req)) >= limit) {
+      throw new AdmissionAccountError(`Your plan allows ${limit} students. Upgrade under Plan and billing to admit more.`, 403);
+    }
+
     temporaryPassword = generateTemporaryPassword();
     student = new Student({
       tenant: req.tenantId,
