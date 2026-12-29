@@ -5,7 +5,19 @@
   const routes = new Set([
     'home', 'school-register', 'login', 'register', 'reset', 'track', 'change-password',
     'platform', 'admin', 'staff', 'student', 'academics', 'lms', 'library', 'exams', 'payments', 'applications',
+<<<<<<< HEAD
     'console', 'helpdesk', 'billing', 'setup', 'people', 'catalogue', 'requests', 'settings', 'reports', 'profile', 'contact', 'visit', 'support', 'files', 'teaching', 'finance-overview', 'results', 'approvals'
+=======
+<<<<<<< HEAD
+    'console', 'helpdesk', 'billing', 'setup', 'people', 'catalogue', 'requests', 'settings', 'reports', 'profile', 'contact', 'visit', 'support', 'files', 'teaching', 'finance-overview', 'results', 'approvals'
+=======
+<<<<<<< HEAD
+    'console', 'helpdesk', 'billing', 'setup', 'people', 'catalogue', 'requests', 'settings', 'reports', 'profile', 'contact', 'visit', 'support', 'files', 'teaching', 'finance-overview', 'results', 'approvals'
+=======
+    'console', 'helpdesk', 'billing', 'setup', 'people', 'catalogue', 'requests', 'settings', 'reports', 'profile', 'contact', 'visit', 'support', 'files', 'teaching', 'finance-overview'
+>>>>>>> 33ab8da5159e0514899209041c664397e5e5c33a
+>>>>>>> 4b61d9295ddecf3d2b395b36534f0592bd930519
+>>>>>>> 4b1dd723acd59a12734f4405d1124860aaf8297d
   ]);
 
   const state = {
@@ -827,8 +839,21 @@
       case 'visit':
       case 'support':
       case 'teaching':
+<<<<<<< HEAD
       case 'results':
       case 'approvals':
+=======
+<<<<<<< HEAD
+      case 'results':
+      case 'approvals':
+=======
+<<<<<<< HEAD
+      case 'results':
+      case 'approvals':
+=======
+>>>>>>> 33ab8da5159e0514899209041c664397e5e5c33a
+>>>>>>> 4b61d9295ddecf3d2b395b36534f0592bd930519
+>>>>>>> 4b1dd723acd59a12734f4405d1124860aaf8297d
       case 'finance-overview':
       case 'files':
         if (window.SchoolWorkspaces) {
