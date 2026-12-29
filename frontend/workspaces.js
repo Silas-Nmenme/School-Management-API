@@ -729,13 +729,22 @@
       }
     }
 
+    const MIME_BY_EXTENSION = {
+      pdf: 'application/pdf', jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', webp: 'image/webp', txt: 'text/plain',
+      doc: 'application/msword', xls: 'application/vnd.ms-excel', ppt: 'application/vnd.ms-powerpoint',
+      docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+      xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+      pptx: 'application/vnd.openxmlformats-officedocument.presentationml.presentation'
+    };
+    const mimeTypeOf = (file) => MIME_BY_EXTENSION[file.name.split('.').pop().toLowerCase()] || file.type;
+
     async function uploadFile(file, purpose) {
       const prepared = await SchoolApi.request('/files/presign', {
         method: 'POST',
         body: JSON.stringify({
           purpose,
           originalName: file.name,
-          mimeType: file.type,
+          mimeType: mimeTypeOf(file),
           sizeBytes: file.size
         })
       });
@@ -750,7 +759,7 @@
       } else {
         const uploaded = await fetch(prepared.uploadUrl, {
           method: 'PUT',
-          headers: { 'Content-Type': file.type },
+          headers: { 'Content-Type': mimeTypeOf(file) },
           body: file
         });
         if (!uploaded.ok) throw new Error(`File upload failed (${uploaded.status})`);
@@ -1493,7 +1502,7 @@
               title: data.title,
               description: data.description,
               fileKey: asset.key,
-              mimeType: file.type,
+              mimeType: mimeTypeOf(file),
               sizeBytes: file.size,
               visibility: data.visibility
             })

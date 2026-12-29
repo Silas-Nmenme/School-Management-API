@@ -97,13 +97,13 @@ test('Cloudinary confirmation requests the private resource using its resource t
     let requested;
     cloudinary.api.resource = async (...args) => {
       requested = args;
-      return { public_id: args[0], resource_type: args[2].resource_type, format: 'pdf' };
+      return { public_id: args[0], resource_type: args[1].resource_type, format: 'pdf' };
     };
     try {
       const result = await storage.confirmCloudinaryUpload('tenants/tenant-1/course-material/file.pdf', 'raw');
       assert.equal(requested[0], 'tenants/tenant-1/course-material/file.pdf');
-      assert.equal(requested[1], undefined);
-      assert.deepEqual(requested[2], { resource_type: 'raw', type: 'private' });
+      assert.equal(requested.length, 2);
+      assert.deepEqual(requested[1], { resource_type: 'raw', type: 'private' });
       assert.deepEqual(result, { resourceType: 'raw', format: 'pdf' });
     } finally {
       cloudinary.api.resource = originalResource;
@@ -124,7 +124,7 @@ test('confirmed Cloudinary uploads are saved as uploaded file assets', async () 
       }
     };
     FileAsset.findOne = async () => asset;
-    cloudinary.api.resource = async (publicId, callback, options) => ({
+    cloudinary.api.resource = async (publicId, options) => ({
       public_id: publicId,
       resource_type: options.resource_type,
       format: 'pdf'

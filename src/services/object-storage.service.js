@@ -115,7 +115,8 @@ const createUploadUrl = async ({ tenantId, purpose, originalName, mimeType }) =>
 
 const confirmCloudinaryUpload = async (key, resourceType) => {
   configureCloudinary();
-  const resource = await cloudinary.api.resource(key, undefined, {
+  // The options must be the second argument, or Cloudinary looks for a public image and finds nothing
+  const resource = await cloudinary.api.resource(key, {
     resource_type: resourceType,
     type: 'private'
   });
@@ -141,7 +142,8 @@ const createDownloadUrl = async ({ key, provider = 's3', resourceType, format })
   if (provider === 'cloudinary') {
     const config = configureCloudinary();
     const expiresIn = 900;
-    const downloadUrl = cloudinary.utils.private_download_url(key, format || 'bin', {
+    // A document's extension is already part of its ID, so it must not be given a second format
+    const downloadUrl = cloudinary.utils.private_download_url(key, resourceType === 'raw' ? '' : format || 'jpg', {
       cloud_name: config.cloud_name,
       api_key: config.api_key,
       api_secret: config.api_secret,
