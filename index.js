@@ -93,6 +93,7 @@ app.use('/api/seed', seedRoutes);
 app.use('/api/contact', contactRoutes);
 app.use('/api/visits', visitRoutes);
 app.use('/api/support', supportRoutes);
+app.use('/api/desk', require('./src/routes/desk.routes.js'));
 app.use('/api/staff', staffRoutes);
 app.use('/api/tenants', tenantRoutes);
 app.use('/api/academics', academicsRoutes);
