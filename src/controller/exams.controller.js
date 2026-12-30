@@ -53,7 +53,7 @@ const listExams = async (req, res) => {
     );
     query.offering = { $in: studentOfferingIds };
     query.status = 'published';
-  } else if (req.auth.role !== 'admin' && req.auth.role !== 'superadmin' && req.auth.role !== 'staff' && req.auth.role !== 'teacher' && req.auth.role !== 'lecturer') {
+  } else if (req.auth.role !== 'admin' && req.auth.role !== 'superadmin' && req.auth.role !== 'staff' && req.auth.role !== 'teacher' && req.auth.role !== 'lecturer' && req.auth.role !== 'exam_officer') {
     query.status = 'published';
   }
   if (req.query.offering) {

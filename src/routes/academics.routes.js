@@ -23,7 +23,7 @@ const {
 const router = express.Router();
 const adminOnly = [isAuthenticated, requireRole('admin', 'superadmin')];
 const academicAdmin = [isAuthenticated, requireRole('admin', 'superadmin', 'staff', 'teacher')];
-const academicViewer = [isAuthenticated, requireRole('admin', 'superadmin', 'staff', 'teacher', 'lecturer', 'student')];
+const academicViewer = [isAuthenticated, requireRole('admin', 'superadmin', 'staff', 'teacher', 'lecturer', 'student', 'registrar', 'exam_officer')];
 const courseViewer = [...academicViewer, requireTenant];
 
 router.get('/courses', ...courseViewer, listCurriculumCourses);
@@ -50,13 +50,14 @@ router.post(
 router.get(
   '/registrations',
   isAuthenticated,
-  requireRole('admin', 'superadmin', 'staff', 'teacher', 'student'),
+  requireRole('admin', 'superadmin', 'staff', 'teacher', 'student', 'registrar', 'exam_officer'),
   requireActiveSubscription,
   listCourseRegistrations
 );
 router.patch(
   '/registrations/:registrationId/approve',
-  ...academicAdmin,
+  isAuthenticated,
+  requireRole('admin', 'superadmin', 'staff', 'teacher', 'registrar'),
   requireActiveSubscription,
   approveCourseRegistration
 );

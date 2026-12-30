@@ -88,7 +88,7 @@ const courseSlip = handle(async (req) => {
     term: `${r.academicSession?.name || ''} ${r.semester?.name || ''}`.trim(),
     exams: exams.filter((e) => String(e.offering) === String(r.offering._id)).map((e) => ({ title: e.title, startsAt: e.startsAt, durationMinutes: e.durationMinutes }))
   })).sort((a, b) => a.term.localeCompare(b.term) || a.code.localeCompare(b.code));
-  return { school: req.tenant?.name || '', student, courses };
+  return { school: req.tenant?.name || '', logoUrl: req.tenant?.logoUrl || null, student, courses };
 });
 
 // ---- Unpaid fees ----

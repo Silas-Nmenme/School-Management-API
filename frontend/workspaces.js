@@ -24,14 +24,14 @@
   };
 
   const adminRoles = ['admin', 'superadmin'];
-  const staffRoles = ['staff', 'teacher', 'lecturer', 'administrator', 'finance', 'librarian'];
-  const academicStaffRoles = [...adminRoles, 'staff', 'teacher', 'lecturer'];
+  const staffRoles = ['staff', 'teacher', 'lecturer', 'administrator', 'finance', 'librarian', 'registrar', 'exam_officer'];
+  const academicStaffRoles = [...adminRoles, 'staff', 'teacher', 'lecturer', 'exam_officer'];
   const h = value => SchoolApp.escapeHtml(value);
   const role = () => SchoolApp.getRole();
   const isAdmin = () => adminRoles.includes(role());
   const isStaff = () => staffRoles.includes(role());
   const isAcademicStaff = () => academicStaffRoles.includes(role());
-  const canManageRegistrations = () => ['admin', 'superadmin', 'staff', 'teacher'].includes(role());
+  const canManageRegistrations = () => ['admin', 'superadmin', 'staff', 'teacher', 'registrar'].includes(role());
 
   function nav() {
     if (role() === 'superadmin') {
@@ -83,6 +83,8 @@
       }
       if (['staff', 'teacher', 'administrator'].includes(role())) items.push({ route: 'support', icon: '✉', label: 'Support inbox' });
       if (['lecturer', 'teacher', 'staff'].includes(role())) items.push({ route: 'teaching', icon: '◫', label: 'My courses' });
+      if (role() === 'registrar') items.push({ route: 'applications', icon: '▧', label: 'Admissions' }, { route: 'academics', icon: '◷', label: 'Registrations' }, { route: 'results', icon: '▤', label: 'Transcripts' });
+      if (role() === 'exam_officer') items.push({ route: 'approvals', icon: '✓', label: 'Result approval' }, { route: 'results', icon: '▤', label: 'Transcripts' });
       if (role() === 'finance') items.push({ route: 'finance-overview', icon: '◫', label: 'Overview' });
       if (role() === 'finance') items.push({ route: 'payments', icon: '₦', label: 'Finance' });
       items.push({ route: 'profile', icon: '⚙', label: 'Account' });
@@ -443,7 +445,7 @@
 
   async function renderAcademics() {
     if (!requireAnyUser()) return;
-    if (!isAdmin() && !academicStaffRoles.includes(role()) && role() !== 'student') {
+    if (!isAdmin() && !academicStaffRoles.includes(role()) && !['student', 'registrar'].includes(role())) {
       return page('Academic access unavailable', 'Account permissions', alertBox('This account role is not permitted to access academic operations.', true));
     }
     const manager = canManageRegistrations();
@@ -998,8 +1000,8 @@
         case 'contact': return renderContact();
         case 'visit': return renderVisit();
         case 'support': return isSignedIn(['student', 'admin', 'staff', 'teacher', 'administrator']) && window.EdvoraDesk.support(page);
-        case 'results': return isSignedIn(['student', 'admin']) && window.EdvoraDesk.results(page);
-        case 'approvals': return isSignedIn(['admin']) && window.EdvoraDesk.approvals(page);
+        case 'results': return isSignedIn(['student', 'admin', 'registrar', 'exam_officer']) && window.EdvoraDesk.results(page);
+        case 'approvals': return isSignedIn(['admin', 'exam_officer']) && window.EdvoraDesk.approvals(page);
         case 'teaching': return isSignedIn(['lecturer', 'teacher', 'staff']) && window.EdvoraDesk.teaching(page);
         case 'finance-overview': return isSignedIn(['finance', 'admin']) && window.EdvoraDesk.finance(page);
         case 'register': return renderPublicStudentRegistration();
@@ -1116,7 +1118,7 @@
           body = `<div class="form-grid">${field('First name', 'Firstname', { value: person.Firstname, required: true })}${field('Last name', 'Lastname', { value: person.Lastname, required: true })}${field('Email', 'email', { type: 'email', value: person.email, required: true })}${field('Age', 'age', { type: 'number', min: 1, value: person.age, required: true })}${field('Phone', 'phone', { value: person.phone, required: true })}</div>`;
         } else if (kind === 'staff') {
           formId = 'staff-edit-form';
-          body = `<div class="form-grid">${field('First name', 'firstName', { value: person.firstName, required: true })}${field('Last name', 'lastName', { value: person.lastName, required: true })}${field('Email', 'email', { type: 'email', value: person.email, required: true })}${field('Phone', 'phone', { value: person.phone, required: true })}${selectField('Role', 'role', ['teacher','administrator','staff','lecturer','finance','librarian'].map(value => ({ value, label: value })), true)}${field('Department', 'department', { value: person.department, required: true })}</div>`;
+          body = `<div class="form-grid">${field('First name', 'firstName', { value: person.firstName, required: true })}${field('Last name', 'lastName', { value: person.lastName, required: true })}${field('Email', 'email', { type: 'email', value: person.email, required: true })}${field('Phone', 'phone', { value: person.phone, required: true })}${selectField('Role', 'role', ['teacher','administrator','staff','lecturer','finance','librarian','registrar','exam_officer'].map(value => ({ value, label: value })), true)}${field('Department', 'department', { value: person.department, required: true })}</div>`;
         } else {
           formId = 'staff-student-edit-form';
           body = `<div class="form-grid">${field('Student phone', 'phone', { value: person.phone, required: true })}${field('Student age', 'age', { type: 'number', min: 1, value: person.age, required: true })}</div>`;

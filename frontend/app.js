@@ -48,8 +48,10 @@
     if (role === 'student') return 'student';
     if (role === 'lecturer') return 'teaching';
     if (role === 'finance') return 'finance-overview';
+    if (role === 'registrar') return 'applications';
+    if (role === 'exam_officer') return 'exams';
     if (role === 'moderator') return 'applications';
-    if (['staff', 'teacher', 'lecturer', 'administrator', 'finance', 'librarian'].includes(role)) return 'staff';
+    if (['staff', 'teacher', 'lecturer', 'administrator', 'finance', 'librarian', 'registrar', 'exam_officer'].includes(role)) return 'staff';
     return 'home';
   }
 
@@ -84,7 +86,7 @@
 
   function getToken(role) {
     if (role === 'admin' || role === 'superadmin') return localStorage.getItem('adminToken') || localStorage.getItem('token');
-    if (['staff', 'teacher', 'lecturer', 'administrator', 'finance', 'librarian'].includes(role)) {
+    if (['staff', 'teacher', 'lecturer', 'administrator', 'finance', 'librarian', 'registrar', 'exam_officer'].includes(role)) {
       return localStorage.getItem('staffToken') || localStorage.getItem('token');
     }
     return localStorage.getItem('token');
@@ -169,7 +171,7 @@
     if (role === 'admin') items = [...items, { route: 'billing', icon: '₦', label: 'Plan and billing' }, { route: 'helpdesk', icon: '✉', label: 'Platform help' }];
     const name = localStorage.getItem('userEmail') || roleLabel || 'Account';
     return `<aside class="sidebar" id="sidebar">
-      <a class="brand" href="${brandHref()}"><span class="brand-mark">${escapeHtml((brandName()).slice(0, 1).toUpperCase())}</span><span>${escapeHtml(brandName())}</span></a>
+      <a class="brand" href="${brandHref()}">${role !== 'superadmin' && state.tenant?.logoUrl ? `<img src="${escapeHtml(state.tenant.logoUrl)}" alt="" width="36" height="36" style="object-fit:contain">` : `<span class="brand-mark">${escapeHtml((brandName()).slice(0, 1).toUpperCase())}</span>`}<span>${escapeHtml(brandName())}</span></a>
       <nav class="sidebar-nav">${window.EdvoraReceipt.groupNav(items).map(item => item.heading ? `<small class="nav-heading">${item.heading}</small>` : `<button class="nav-item ${currentHash() === item.route ? 'active' : ''}" data-route="${item.route}"><span class="nav-icon">${item.icon}</span><span>${escapeHtml(item.label)}</span></button>`).join('')}</nav>
       <div class="sidebar-footer"><div class="profile-chip"><div class="avatar">${escapeHtml((roleLabel || role || 'U').slice(0, 1).toUpperCase())}</div><div><strong>${escapeHtml(name)}</strong><span>${escapeHtml(roleLabel || role || 'User')}</span></div></div></div>
     </aside><div class="mobile-overlay" id="mobile-overlay"></div>`;
@@ -314,29 +316,7 @@
   }
 
   async function renderReset() {
-    app.innerHTML = `<main class="auth-layout"><section class="auth-aside"><a class="brand" href="${brandHref()}"><span class="brand-mark light">E</span><span>Edvora</span></a><div><h1>Recover access.</h1><p>Verify your email with the one-time code sent to your account.</p></div></section><section class="auth-panel"><div class="auth-card"><div class="eyebrow">Password recovery</div><h1>Reset password</h1><form id="reset-form"><div class="form-grid"><div class="field full"><label>Email address</label><input name="email" type="email" required></div><div class="field full"><button class="btn btn-secondary" type="button" id="send-otp">Send OTP</button></div><div class="field full"><label>OTP</label><input name="otp" inputmode="numeric" maxlength="6"></div><div class="field full"><label>New password</label><input name="password" type="password" minlength="8"></div><div class="field full"><label>Confirm password</label><input name="confirm" type="password" minlength="8"></div></div><div class="form-actions"><a class="nav-link" href="#/login">Back to sign in</a><button class="btn btn-primary" type="submit">Reset password</button></div></form></div></section></main>`;
-    let studentId = null;
-    let resetToken = null;
-    document.getElementById('send-otp').addEventListener('click', async () => {
-      const email = document.querySelector('[name="email"]').value;
-      try {
-        await SchoolApi.request('/students/forget-password', { method: 'POST', auth: false, body: JSON.stringify({ email }) });
-        toast('If the account exists, an OTP has been sent');
-      } catch (error) { toast(error.message, 'error'); }
-    });
-    document.getElementById('reset-form').addEventListener('submit', async event => {
-      event.preventDefault();
-      const data = new FormData(event.currentTarget);
-      if (data.get('password') !== data.get('confirm')) return toast('Passwords do not match', 'error');
-      try {
-        const verified = await SchoolApi.request('/students/verify-otp', { method: 'POST', auth: false, body: JSON.stringify({ email: data.get('email'), otp: data.get('otp') }) });
-        studentId = verified.studentId;
-        resetToken = verified.resetToken;
-        await SchoolApi.request(`/students/reset-password/${studentId}`, { method: 'PUT', auth: false, body: JSON.stringify({ newPassword: data.get('password'), confirmedPassword: data.get('confirm'), resetToken }) });
-        toast('Password reset successfully');
-        navigate('login');
-      } catch (error) { toast(error.message, 'error'); }
-    });
+    window.EdvoraAccount.reset(app, state.tenant?.name);
   }
 
   async function renderTrack() {
@@ -533,7 +513,7 @@
 
   async function renderStaff() {
     const role = getRole();
-    if (!isAuthenticated(['staff', 'teacher', 'lecturer', 'administrator', 'finance', 'librarian'])) return navigate('login');
+    if (!isAuthenticated(['staff', 'teacher', 'lecturer', 'administrator', 'finance', 'librarian', 'registrar', 'exam_officer'])) return navigate('login');
     const staffDashboardRoles = ['staff', 'teacher', 'administrator'];
     const academicRoles = ['staff', 'teacher', 'lecturer'];
     const navigation = [];
@@ -548,6 +528,8 @@
       );
     }
     if (role === 'finance') navigation.push({ route: 'payments', icon: '₦', label: 'Finance' });
+    if (role === 'registrar') navigation.push({ route: 'applications', icon: '▧', label: 'Admissions' }, { route: 'academics', icon: '◷', label: 'Registrations' }, { route: 'results', icon: '▤', label: 'Transcripts' });
+    if (role === 'exam_officer') navigation.push({ route: 'exams', icon: '◈', label: 'Examinations' }, { route: 'approvals', icon: '✓', label: 'Result approval' }, { route: 'results', icon: '▤', label: 'Transcripts' }, { route: 'academics', icon: '◷', label: 'Courses' });
     navigation.push({ route: 'profile', icon: '⚙', label: 'Account' });
     if (!staffDashboardRoles.includes(role)) {
       const nextStep = role === 'finance'
@@ -629,17 +611,24 @@
   }
 
   async function renderApplications() {
-    const isAdmin = isAuthenticated(['admin', 'superadmin']);
+    const registrar = isAuthenticated(['registrar']);
+    const isAdmin = registrar || isAuthenticated(['admin', 'superadmin']);
     if (!isAdmin) {
       app.innerHTML = `<main class="auth-layout"><section class="auth-aside"><a class="brand" href="${brandHref()}"><span class="brand-mark light">E</span><span>Edvora Admissions</span></a><div><h1>Apply to study.</h1><p>Choose a faculty, department, and available course.</p></div></section><section class="auth-panel"><div class="auth-card"><div id="application-form-container"></div></div></section></main>`;
       await renderApplicationForm();
       return;
     }
-    app.innerHTML = shell('Applications', 'Admissions', [
+    app.innerHTML = shell('Applications', 'Admissions', registrar ? [
+      { route: 'applications', icon: '▧', label: 'Admissions' },
+      { route: 'academics', icon: '◷', label: 'Registrations' },
+      { route: 'results', icon: '▤', label: 'Transcripts' },
+      { route: 'profile', icon: '⚙', label: 'Account' }
+    ] : [
       { route: 'admin', icon: '◫', label: 'Overview' },
       { route: 'applications', icon: '▧', label: 'Applications' },
       { route: 'academics', icon: '◷', label: 'Academics' }
-    ], 'School administration', `<div class="welcome-row"><div><div class="eyebrow">Admissions</div><h2>Applications</h2><p>Assign the entry level, then choose “Accept & provision account” to create the student login and email credentials.</p></div></div><div class="panel"><div class="toolbar" style="padding:14px"><div class="search"><input id="application-search" placeholder="Search applicant or email"></div><select id="application-status" class="field"><option value="all">All statuses</option><option>Pending</option><option>Under Review</option><option>Approved</option><option>Rejected</option><option>Accepted</option></select><form id="application-email-lookup" class="toolbar-actions"><input name="email" type="email" placeholder="Look up exact email" required><button class="btn btn-sm btn-secondary" type="submit">Find</button></form></div><div id="application-lookup-result"></div><div id="application-list" class="table-wrap"></div></div>`);
+    ], registrar ? 'Registrar' : 'School administration', `<div class="welcome-row"><div><div class="eyebrow">Admissions</div><h2>Applications</h2><p>Assign the entry level, then choose “Accept & provision account” to create the student login and email credentials.</p></div></div><div class="panel"><div class="toolbar" style="padding:14px"><div class="search"><input id="application-search" placeholder="Search applicant or email"></div><select id="application-status" class="field"><option value="all">All statuses</option><option>Pending</option><option>Under Review</option><option>Approved</option><option>Rejected</option><option>Accepted</option></select><form id="application-email-lookup" class="toolbar-actions"><input name="email" type="email" placeholder="Look up exact email" required><button class="btn btn-sm btn-secondary" type="submit">Find</button></form></div><div id="application-lookup-result"></div><div id="application-list" class="table-wrap"></div></div>`);
+    if (registrar) window.EdvoraTools.page('applications');
     await loadApplications();
   }
 

@@ -5,7 +5,7 @@
   const say = (m, t) => SchoolApp.toast(m, t);
   const when = (d) => new Date(d).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' });
   const cash = (minor, currency) => `${currency} ${(minor / 100).toLocaleString('en-NG', { minimumFractionDigits: 2 })}`;
-  const teachers = ['admin', 'staff', 'teacher', 'lecturer'];
+  const teachers = ['admin', 'staff', 'teacher', 'lecturer', 'exam_officer'];
   let owing = [];
   const panel = (id, title, body) => {
     let box = document.getElementById(id);
@@ -36,7 +36,7 @@
   async function slip(studentId) {
     const d = await api(`/tools/course-slip${studentId ? `?studentId=${encodeURIComponent(studentId)}` : ''}`);
     const units = d.courses.reduce((n, c) => n + c.units, 0);
-    document.querySelector('.content').innerHTML = `<button class="btn btn-outline" data-as-back>Back</button><div class="rc-wrap" style="margin-top:12px"><article class="rc"><header class="rc-head"><div><h2>${h(d.school)}</h2><div>Course registration slip and exam card</div></div></header>
+    document.querySelector('.content').innerHTML = `<button class="btn btn-outline" data-as-back>Back</button><div class="rc-wrap" style="margin-top:12px"><article class="rc"><header class="rc-head"><div><h2>${h(d.school)}</h2>${d.logoUrl ? `<img src="${h(d.logoUrl)}" alt="" height="70">` : ''}<div>Course registration slip and exam card</div></div></header>
       <p><strong>${h(d.student.Firstname)} ${h(d.student.Lastname)}</strong><br>ID: ${h(d.student.studentId)}<br>Level: ${h(d.student.currentLevel || '-')}</p>
       <table><thead><tr><th>Code</th><th>Course</th><th>Session</th><th>Units</th><th>Exam</th></tr></thead><tbody>${d.courses.map((c) => `<tr><td>${h(c.code)}</td><td>${h(c.name)}</td><td>${h(c.term)}</td><td>${c.units}</td><td>${c.exams.map((e) => `${h(e.title)}: ${when(e.startsAt)} (${e.durationMinutes} min)`).join('<br>') || 'Not yet scheduled'}</td></tr>`).join('') || '<tr><td colspan="5">No approved courses yet</td></tr>'}</tbody></table>
       <p>Total units: <strong>${units}</strong></p><p style="margin-top:48px">Student signature: ______________ &nbsp; Registrar: ______________</p></article><aside class="rc-side"><button class="btn btn-primary" data-rc-print>Print / Save PDF</button></aside></div>`;
@@ -66,7 +66,7 @@
     if (route === 'exams' && teachers.includes(role)) scores();
     if (route === 'payments' && ['admin', 'finance'].includes(role)) debtors();
     if (route === 'academics' && role === 'student') panel('as-slip', 'Course slip and exam card', '<button class="btn btn-secondary" data-as-slip>View and print</button>');
-    if (route === 'academics' && role === 'admin') panel('as-slip', 'Print a student\'s course slip', '<form id="as-slip-form"><input name="studentId" placeholder="Student ID" required> <button class="btn btn-secondary">Open</button></form>');
+    if (route === 'academics' && ['admin', 'registrar', 'exam_officer'].includes(role)) panel('as-slip', 'Print a student\'s course slip', '<form id="as-slip-form"><input name="studentId" placeholder="Student ID" required> <button class="btn btn-secondary">Open</button></form>');
   }
 
   const fail = (error) => say(error.message, 'error');

@@ -15,12 +15,14 @@ const { requireActiveSubscription, requireResourceLimit } = require('../middlewa
 
 const adminOnly = [isAuthenticated, requireRole('admin', 'superadmin')];
 const anyAdmin = [isAuthenticated, requireRole('admin', 'superadmin', 'moderator')];
+// Admissions and student records are also the registrar's job
+const registry = [isAuthenticated, requireRole('admin', 'superadmin', 'moderator', 'registrar')];
 
 // Student Management Routes
 router.post('/add-student', ...adminOnly, requireActiveSubscription, requireResourceLimit('students'), addStudent);
 router.put('/edit-student/:id', ...adminOnly, editStudent);
 router.delete('/delete-student/:id', ...adminOnly, deleteStudent);
-router.get('/get-all-students', ...anyAdmin, getAllStudents);
+router.get('/get-all-students', ...registry, getAllStudents);
 
 // Staff Management Routes
 router.post('/add-staff', ...adminOnly, requireActiveSubscription, requireResourceLimit('staff'), addStaff);
@@ -44,13 +46,13 @@ router.get('/reports/courses', ...anyAdmin, generateCourseAnalytics);
 router.get('/dashboard/overview', ...anyAdmin, getDashboardOverview);
 
 // Applications Management Routes
-router.get('/applications', ...anyAdmin, getAllApplications);
-router.get('/applications/recent', ...anyAdmin, getRecentApplications);
-router.get('/applications/:applicationId', ...anyAdmin, getApplicationById);
-router.get('/applications/:applicationId/documents/:type', ...anyAdmin, getApplicationDocument);
-router.put('/applications/:applicationId/status', ...anyAdmin, updateApplicationStatus);
+router.get('/applications', ...registry, getAllApplications);
+router.get('/applications/recent', ...registry, getRecentApplications);
+router.get('/applications/:applicationId', ...registry, getApplicationById);
+router.get('/applications/:applicationId/documents/:type', ...registry, getApplicationDocument);
+router.put('/applications/:applicationId/status', ...registry, updateApplicationStatus);
 router.post('/applications/:applicationId/credentials/resend', ...adminOnly, resendAcceptedApplicationCredentials);
-router.get('/applications/filter/:status', ...anyAdmin, getApplicationsByStatus);
+router.get('/applications/filter/:status', ...registry, getApplicationsByStatus);
 router.get('/settings', ...anyAdmin, getSettings);
 router.put('/settings', ...adminOnly, updateSettings);
 

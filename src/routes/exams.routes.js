@@ -14,7 +14,7 @@ const {
 } = require('../controller/exams.controller');
 
 const router = express.Router();
-const academicStaff = [isAuthenticated, requireRole('admin', 'superadmin', 'staff', 'teacher', 'lecturer')];
+const academicStaff = [isAuthenticated, requireRole('admin', 'superadmin', 'staff', 'teacher', 'lecturer', 'exam_officer')];
 
 router.post('/', ...academicStaff, requireActiveSubscription, requireFeature('exams'), createExam);
 router.get('/', isAuthenticated, requireActiveSubscription, requireFeature('exams'), listExams);

@@ -16,8 +16,8 @@ router.post('/register', (req, res) => res.status(410).json({
 router.post('/login', rateLimit({ max: 10 }), requireActiveSubscription, loginStudent);
 router.post('/change-password', isAuthenticated, requireRole('student'), changeStudentPassword);
 router.post('/forget-password', rateLimit({ max: 5 }), forgetPassword);
-router.post('/verify-otp', rateLimit({ max: 5 }), verifyOtp);
-router.put('/reset-password/:studentId', resetPassword);
+router.post('/verify-otp',rateLimit({ max: 5 }), verifyOtp);
+router.put('/reset-password/:studentId', rateLimit({ max: 10 }), resetPassword);
 router.post('/logout', logoutStudent);
 router.get('/student-count', getStudentCount);
 
