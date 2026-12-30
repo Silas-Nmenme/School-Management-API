@@ -3,7 +3,7 @@ const mongoose = require('mongoose');
 const examResultSchema = new mongoose.Schema({
   tenant: { type: mongoose.Schema.Types.ObjectId, ref: 'Tenant', required: true, index: true },
   exam: { type: mongoose.Schema.Types.ObjectId, ref: 'Exam', required: true, index: true },
-  attempt: { type: mongoose.Schema.Types.ObjectId, ref: 'ExamAttempt', required: true, index: true },
+  attempt: { type: mongoose.Schema.Types.ObjectId, ref: 'ExamAttempt', default: null, index: true },
   student: { type: mongoose.Schema.Types.ObjectId, ref: 'Student', required: true, index: true },
   score: { type: Number, min: 0, required: true },
   published: { type: Boolean, default: false, index: true },

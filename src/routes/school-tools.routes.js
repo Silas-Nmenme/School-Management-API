@@ -8,4 +8,15 @@ router.get('/notifications', isAuthenticated, requireRole('student'), requireTen
 router.post('/notifications/read', isAuthenticated, requireRole('student'), requireTenant, tools.readNotifications);
 router.post('/students/import', isAuthenticated, requireRole('admin'), requireTenant, requireActiveSubscription, tools.importStudents);
 
+const a = require('../controller/assessment.controller');
+const { requireFeature } = require('../middlewares/subscription');
+const signedIn = [isAuthenticated, requireTenant, requireActiveSubscription];
+const teachers = requireRole('admin', 'staff', 'teacher', 'lecturer');
+const bursary = requireRole('admin', 'finance');
+router.get('/scores/:examId', ...signedIn, teachers, requireFeature('exams'), a.scoreSheet);
+router.post('/scores/:examId', ...signedIn, teachers, requireFeature('exams'), a.saveScores);
+router.get('/course-slip', ...signedIn, requireRole('student', 'admin'), a.courseSlip);
+router.get('/debtors', ...signedIn, bursary, a.debtors);
+router.post('/debtors/remind', ...signedIn, bursary, a.remind);
+
 module.exports = router;

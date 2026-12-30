@@ -24,6 +24,7 @@
 
   function page(route) {
     const role = SchoolApp.getRole();
+    window.EdvoraAssess.page(route, role);
     if (route === 'payments' && ['admin', 'finance'].includes(role)) bulkBilling();
     if (route === 'people' && role === 'admin') upload();
   }
