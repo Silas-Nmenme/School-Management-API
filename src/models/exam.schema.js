@@ -10,6 +10,17 @@ const examSchema = new mongoose.Schema({
   durationMinutes: { type: Number, required: true, min: 1 },
   maxScore: { type: Number, required: true, min: 1 },
   status: { type: String, enum: ['draft', 'published', 'closed'], default: 'draft', index: true },
+  // Never loaded unless asked for, so answers cannot leak through other endpoints
+  questions: {
+    type: [{
+      type: { type: String, enum: ['choice', 'text'], required: true },
+      prompt: { type: String, required: true },
+      options: [String],
+      correct: Number,
+      marks: { type: Number, required: true }
+    }],
+    select: false
+  },
   createdBy: { type: mongoose.Schema.Types.ObjectId, ref: 'Staff', required: true }
 }, { timestamps: true, versionKey: false });
 

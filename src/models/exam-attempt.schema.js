@@ -8,6 +8,9 @@ const examAttemptSchema = new mongoose.Schema({
   submittedAt: { type: Date, default: null },
   status: { type: String, enum: ['in_progress', 'submitted', 'timed_out', 'cancelled'], default: 'in_progress', index: true },
   answers: { type: mongoose.Schema.Types.Mixed, default: {} },
+  // Marks given by a lecturer for written answers, by question ID
+  textMarks: { type: mongoose.Schema.Types.Mixed, default: null },
+  score: { type: Number, default: null },
   integrityHash: { type: String, default: null }
 }, { timestamps: true, versionKey: false });
 

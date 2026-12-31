@@ -443,6 +443,10 @@ test('student can request eligible courses, submit an exam, and pay an invoice',
     } else if (path === '/exams/exam1/attempts') {
       requests.push({ method: request.method(), path, body: request.postDataJSON() });
       data = { attempt: { _id: 'attempt1' }, durationMinutes: 60, expiresAt: new Date(Date.now() + 3_600_000).toISOString() };
+    } else if (path === '/exams/attempts/attempt1/paper') {
+      data = { title: 'Exam', secondsLeft: 3600, answers: {}, questions: [{ id: 'q1', type: 'choice', prompt: 'Pick one', options: ['a', 'b'], marks: 1 }] };
+    } else if (path === '/exams/attempts/attempt1/answers') {
+      data = { saved: true };
     } else if (path === '/exams/attempts/attempt1/submit') {
       requests.push({ method: request.method(), path, body: request.postDataJSON() });
       data = { message: 'Attempt submitted' };
@@ -486,10 +490,11 @@ test('student can request eligible courses, submit an exam, and pay an invoice',
 
   await page.goto('/?school=greenfield#/exams');
   await page.getByRole('button', { name: 'Start / continue' }).click();
-  await expect(page.locator('#exam-countdown')).toContainText(/\d+:\d{2}/);
-  await page.locator('#exam-submit-form [name="answers"]').fill('{"q1":"a"}');
-  await page.getByRole('button', { name: 'Submit attempt' }).click();
-  await expect(page.locator('#exam-submit-form')).toHaveCount(0);
+  await expect(page.locator('#xp-time')).toContainText(/\d+:\d{2}/);
+  await page.getByRole('radio', { name: 'a', exact: true }).check();
+  page.once('dialog', dialog => dialog.accept());
+  await page.getByRole('button', { name: 'Submit exam' }).click();
+  await expect(page.getByRole('heading', { name: 'Exam submitted' })).toBeVisible();
 
   await page.goto('/?school=greenfield#/payments');
   await expect(page.getByText('NGN 1,000.00')).toBeVisible();
@@ -517,7 +522,7 @@ test('student can request eligible courses, submit an exam, and pay an invoice',
   expect(requests.find(request => request.path === '/exams/attempts/attempt1/submit')).toEqual({
     method: 'POST',
     path: '/exams/attempts/attempt1/submit',
-    body: { answers: { q1: 'a' } }
+    body: { answers: { q1: '0' } }
   });
   expect(requests.find(request => request.path === '/payments/initialize')).toMatchObject({
     method: 'POST',

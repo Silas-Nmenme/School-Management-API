@@ -633,11 +633,11 @@
         const start = new Date(item.startsAt).getTime();
         const end = new Date(item.endsAt).getTime();
         const now = Date.now();
-        const action = role() !== 'student' ? '-' : now < start
+        const action = role() !== 'student' ? `<button class="btn btn-sm btn-primary" data-xp-edit="${h(item._id)}">Questions</button> <button class="btn btn-sm btn-outline" data-xp-marking="${h(item._id)}">Marking</button> ${item.status === 'published' ? `<button class="btn btn-sm btn-outline" data-xp-status="closed" data-id="${h(item._id)}">Close</button>` : `<button class="btn btn-sm btn-secondary" data-xp-status="published" data-id="${h(item._id)}">Publish</button>`}` : now < start
           ? `<span class="muted">Opens ${h(new Date(item.startsAt).toLocaleString())}</span>`
           : now > end
             ? `<span class="muted">Window closed</span>`
-            : `<button class="btn btn-sm btn-primary" data-start-exam="${h(item._id)}">Start / continue</button>`;
+            : `<button class="btn btn-sm btn-primary" data-xp-take="${h(item._id)}">Start / continue</button>`;
         return `<tr><td>${h(item.title)}</td><td>${h(item.offering?.course?.name || '-')}</td><td>${h(item.startsAt ? new Date(item.startsAt).toLocaleString() : '-')} - ${h(item.endsAt ? new Date(item.endsAt).toLocaleString() : '-')}</td><td>${h(item.maxScore)}</td><td>${status(item.status)}</td><td>${action}</td></tr>`;
       }).join('')}</tbody></table>` : emptyTable([], role() === 'student' ? 'No published exams for your approved course registrations.' : 'No exams available.');
       if (resultTarget) resultTarget.innerHTML = results.status === 'rejected' ? alertBox(results.reason.message, true) : results.value.results?.length ? `<table><thead><tr><th>Exam</th><th>Student</th><th>Score</th><th>Published</th></tr></thead><tbody>${results.value.results.map(item => `<tr><td>${h(item.exam?.title || '-')}</td><td>${h(`${item.student?.Firstname || ''} ${item.student?.Lastname || ''}`.trim())}</td><td>${h(item.score)}</td><td>${h(item.publishedAt ? new Date(item.publishedAt).toLocaleDateString() : '-')}</td></tr>`).join('')}</tbody></table>` : emptyTable([], 'No published results.');
@@ -1482,6 +1482,7 @@
           await loadAcademics();
         } else if (id === 'assignment-create-form') {
           data.maxScore = Number(data.maxScore);
+          if (data.dueAt) data.dueAt = new Date(data.dueAt).toISOString();
           await SchoolApi.request('/lms/assignments', { method: 'POST', body: JSON.stringify(data) });
           SchoolApp.toast('Assignment created');
           form.reset();
@@ -1515,6 +1516,9 @@
         } else if (id === 'exam-create-form') {
           data.durationMinutes = Number(data.durationMinutes);
           data.maxScore = Number(data.maxScore);
+          // The browser knows the local time zone; the server does not
+          data.startsAt = new Date(data.startsAt).toISOString();
+          data.endsAt = new Date(data.endsAt).toISOString();
           await SchoolApi.request('/exams', { method: 'POST', body: JSON.stringify(data) });
           SchoolApp.toast('Examination created');
           form.reset();

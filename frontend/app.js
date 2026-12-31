@@ -860,34 +860,6 @@
     if (event.target.closest('[data-action="new-session"]')) openModal('Create academic session', `<form id="session-form"><div class="form-grid"><div class="field"><label>Name</label><input name="name" required></div><div class="field"><label>Code</label><input name="code" required></div><div class="field"><label>Start date</label><input name="startDate" type="date" required></div><div class="field"><label>End date</label><input name="endDate" type="date" required></div><div class="field full"><label>Status</label><select name="status"><option>draft</option><option>upcoming</option><option>active</option><option>closed</option></select></div></div><div class="modal-footer"><button type="button" class="btn btn-secondary" data-close-modal>Cancel</button><button class="btn btn-primary" type="submit">Create</button></div></form>`);
     if (event.target.closest('[data-action="new-offering"]')) openModal('Create course offering', `<form id="offering-form"><div class="form-grid"><div class="field"><label>Course ID</label><input name="course" required></div><div class="field"><label>Programme ID</label><input name="programme" required></div><div class="field"><label>Academic session ID</label><input name="academicSession" required></div><div class="field"><label>Semester ID</label><input name="semester" required></div><div class="field"><label>Capacity</label><input name="capacity" type="number" min="1" required></div><div class="field"><label>Status</label><select name="status"><option>draft</option><option>open</option><option>closed</option><option>cancelled</option></select></div></div><div class="modal-footer"><button type="button" class="btn btn-secondary" data-close-modal>Cancel</button><button class="btn btn-primary" type="submit">Create</button></div></form>`);
     if (event.target.closest('[data-action="open-user-modal"]')) openModal('Add user', `<form id="user-form"><div class="form-grid"><div class="field full"><label>User type</label><select name="type" id="user-type"><option value="student">Student</option><option value="staff">Staff</option></select></div><div class="field"><label>First name</label><input name="firstName" required></div><div class="field"><label>Last name</label><input name="lastName" required></div><div class="field"><label>Email</label><input name="email" type="email" required></div><div class="field"><label>Phone</label><input name="phone" required></div><div class="field"><label>Password</label><input name="password" type="password" minlength="8" required></div><div class="field" id="student-id-field"><label>Student ID</label><input name="studentId"></div><div class="field" id="age-field"><label>Age</label><input name="age" type="number" min="1" max="150"></div><div class="field hidden" id="role-field"><label>Staff role</label><select name="role"><option value="staff">Staff</option><option value="teacher">Teacher</option><option value="administrator">Administrator</option><option value="lecturer">Lecturer</option><option value="finance">Finance</option><option value="librarian">Librarian</option></select></div><div class="field hidden" id="department-field"><label>Department</label><input name="department"></div></div><div class="modal-footer"><button type="button" class="btn btn-secondary" data-close-modal>Cancel</button><button class="btn btn-primary" type="submit">Add user</button></div></form>`);
-    const startExam = event.target.closest('[data-start-exam]');
-    if (startExam) {
-      startExam.disabled = true;
-      try {
-        const result = await SchoolApi.request(`/exams/${startExam.dataset.startExam}/attempts`, { method: 'POST', body: '{}' });
-        const deadline = new Date(result.expiresAt || Date.now() + Number(result.durationMinutes || 0) * 60000).getTime();
-        startExam.disabled = false;
-        openModal('Exam attempt', `<form id="exam-submit-form"><input type="hidden" name="attempt" value="${escapeHtml(result.attempt._id)}"><p>Submit your response before the timer expires. The deadline is enforced by the school server.</p><p class="status pending">Time remaining: <strong id="exam-countdown">--:--</strong></p><div class="field full"><label>Answers (JSON or written response)</label><textarea name="answers" required></textarea></div><div class="modal-footer"><button type="button" class="btn btn-secondary" data-close-modal>Close</button><button class="btn btn-primary" type="submit">Submit attempt</button></div></form>`);
-        const countdown = document.getElementById('exam-countdown');
-        const submit = document.querySelector('#exam-submit-form [type="submit"]');
-        const updateCountdown = () => {
-          const remaining = Math.max(0, deadline - Date.now());
-          const seconds = Math.floor(remaining / 1000);
-          if (countdown) countdown.textContent = `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
-          if (remaining === 0) {
-            if (countdown) countdown.textContent = 'Expired';
-            if (submit) submit.disabled = true;
-            clearInterval(state.examTimer);
-            state.examTimer = null;
-          }
-        };
-        updateCountdown();
-        state.examTimer = setInterval(updateCountdown, 1000);
-      } catch (error) {
-        startExam.disabled = error.status === 409 || error.status === 410;
-        toast(error.message, 'error');
-      }
-    }
     const registerOffering = event.target.closest('[data-register-offering]');
     if (registerOffering) {
       try {
@@ -930,20 +902,6 @@
   });
 
   document.addEventListener('submit', async event => {
-    if (event.target.id === 'exam-submit-form') {
-      event.preventDefault();
-      const data = new FormData(event.target);
-      let answers = { response: data.get('answers') };
-      try { answers = JSON.parse(data.get('answers')); } catch (_) {}
-      try {
-        await SchoolApi.request(`/exams/attempts/${data.get('attempt')}/submit`, {
-          method: 'POST',
-          body: JSON.stringify({ answers })
-        });
-        toast('Exam attempt submitted');
-        closeModal();
-      } catch (error) { toast(error.message, 'error'); }
-    }
     if (event.target.id === 'assignment-submit-form') {
       event.preventDefault();
       const data = new FormData(event.target);
