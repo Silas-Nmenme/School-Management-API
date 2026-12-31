@@ -72,12 +72,13 @@
     const section = (title, step, rows) => `<div class="panel"><div class="panel-header"><h3>${title}</h3><button type="button" class="btn btn-sm btn-outline" data-edit="${step}">Edit</button></div>
       <div class="panel-body">${rows.map(([label, text]) => `<p><strong>${h(label)}:</strong> ${h(text || '-')}</p>`).join('')}</div></div>`;
     const kin = (n) => [['Name', value(`kin${n}Name`)], ['Address', value(`kin${n}Address`)], ['Phone', value(`kin${n}Phone`)], ['Email', value(`kin${n}Email`)]];
+    const notice = `<div class="panel"><div class="panel-header"><h3>Privacy notice</h3></div><div class="panel-body"><p>The school collects your details, examination results, documents and next of kin contacts to decide on your admission and, if you are admitted, to keep your student record. Admissions staff of this school can see them. The school's software and file storage providers process them on its behalf.</p><p>You may ask the school to show, correct or delete your information, and you may withdraw this consent, by contacting the admissions office.</p><label><input type="checkbox" name="consent" ${form.elements.consent?.checked ? 'checked' : ''}> I have read this and agree. My next of kin know I have given their details. If I am under 18, my parent or guardian agrees too.</label></div></div>`;
     return `<p>Please confirm everything is correct before you submit.</p>`
       + section('Personal details', 0, [['Name', `${value('firstName')} ${value('lastName')}`], ['Email', value('email')], ['Phone', value('phone')], ['Age', value('age')], ['Address', value('address')], ['High school', value('highSchool')], ['GPA', value('gpa')], ['Faculty', chosen('facultyId')], ['Department', chosen('departmentId')], ['Course', value('course')], ['Personal statement', value('essay')]])
       + section('WAEC results', 1, [['Exam number', value('waecNumber')], ['Year', value('waecYear')], ...waecSubjects(form).map((r) => [r.subject, r.grade])])
       + section('JAMB results', 1, [['Registration number', value('jambNumber')], ['Year', value('jambYear')], ['Score', value('jambScore')]])
       + section('Documents', 1, DOCUMENTS.map(([name, label]) => [label, form.elements[name].files[0]?.name]))
-      + section('First next of kin', 2, kin(1)) + section('Second next of kin', 2, kin(2));
+      + section('First next of kin', 2, kin(1)) + section('Second next of kin', 2, kin(2)) + notice;
   }
 
   const waecSubjects = (form) => Array.from({ length: 9 }, (_, i) => ({
@@ -138,7 +139,8 @@
         waec: { examNumber: value('waecNumber'), examYear: value('waecYear'), subjects: waecSubjects(form) },
         jamb: { registrationNumber: value('jambNumber'), examYear: value('jambYear'), score: value('jambScore') },
         nextOfKin: [1, 2].map((n) => ({ name: value(`kin${n}Name`), address: value(`kin${n}Address`), phone: value(`kin${n}Phone`), email: value(`kin${n}Email`) })),
-        documents
+        documents,
+        consent: form.elements.consent.checked
       })
     });
   }
@@ -204,6 +206,7 @@
         else show(step + 1);
         return;
       }
+      if (!form.elements.consent.checked) return showError('Please accept the privacy notice to submit');
       busy = true;
       next.disabled = back.disabled = true;
       next.textContent = 'Submitting…';

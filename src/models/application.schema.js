@@ -132,6 +132,7 @@ const applicationSchema = new mongoose.Schema({
     score: { type: Number, min: 0, max: 400 }
   },
 
+  consent: { acceptedAt: Date, noticeVersion: String },
   documents: [{
     _id: false,
     type: { type: String },

@@ -98,6 +98,10 @@ const submitApplication = async (req, res) => {
         const departmentNameValue = department.name;
         const facultyNameValue = department.faculty.name;
 
+        if (req.body.consent !== true) {
+            return res.status(400).json({ success: false, message: 'Please read and accept the privacy notice before submitting' });
+        }
+
         // ===== RESULTS, NEXT OF KIN AND DOCUMENTS =====
         const details = validateDetails(req.body);
         const documents = await verifyDocuments(req.tenantId, req.body.documents);
@@ -131,6 +135,7 @@ const submitApplication = async (req, res) => {
             essay: essay || '',
             ...details,
             documents,
+            consent: { acceptedAt: new Date(), noticeVersion: '2026-12' },
             status: 'Pending',
             submissionDate: new Date()
         });

@@ -19,6 +19,8 @@ router.get('/course-slip', ...signedIn, requireRole('student', 'admin', 'registr
 router.get('/debtors', ...signedIn, bursary, a.debtors);
 router.post('/debtors/remind', ...signedIn, bursary, a.remind);
 
+const reports = require('../controller/reports.controller');
+router.get('/attendance-report', ...signedIn, teachers, reports.attendanceReport);
 router.put('/logo', isAuthenticated, requireRole('admin'), requireTenant, require('../controller/account.controller').saveLogo);
 
 module.exports = router;

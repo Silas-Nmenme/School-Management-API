@@ -18,6 +18,7 @@ router.patch('/tickets/:id', c.updateTicket);
 router.get('/announcements', c.listAnnouncements);
 router.post('/announcements', c.announce);
 router.get('/audit', c.listAudit);
+router.get('/revenue', require('../controller/reports.controller').revenue);
 router.put('/schools/:tenantId/gateway', require('../controller/school-tools.controller').saveGateway);
 
 const b = require('../controller/billing.controller');

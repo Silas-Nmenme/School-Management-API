@@ -3,6 +3,7 @@ const mongoose = require('mongoose');
 const invoiceSchema = new mongoose.Schema({
   tenant: { type: mongoose.Schema.Types.ObjectId, ref: 'Tenant', required: true, index: true },
   student: { type: mongoose.Schema.Types.ObjectId, ref: 'Student', default: null, index: true },
+  installments: [{ _id: false, dueAt: Date, amountMinor: Number }],
   remindedAt: { type: Date, default: null },
   invoiceNumber: { type: String, required: true, trim: true },
   description: { type: String, required: true, trim: true },

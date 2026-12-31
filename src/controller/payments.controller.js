@@ -21,6 +21,7 @@ const listInvoiceStudents = async (req, res) => {
 };
 
 const Tenant = require('../models/tenant.schema');
+const { nextInstalment, overdueMinor } = require('../services/instalments');
 const { notifyStudents } = require('../services/notify-students');
 
 const createInvoice = async (req, res) => {
@@ -144,6 +145,8 @@ const initializePayment = async (req, res) => {
     if (balanceMinor < 1) {
       return res.status(409).json({ success: false, message: 'This invoice has already been paid' });
     }
+    // On an instalment plan, online payment collects only the next part
+    const chargeMinor = nextInstalment(invoice, invoice.amountMinor - balanceMinor, balanceMinor);
 
     let payerEmail = email;
     if (req.auth.role === 'student') {
@@ -174,7 +177,7 @@ const initializePayment = async (req, res) => {
       provider,
       providerReference,
       currency: invoice.currency,
-      amountMinor: balanceMinor,
+      amountMinor: chargeMinor,
       status: 'pending'
     });
 
@@ -188,7 +191,7 @@ const initializePayment = async (req, res) => {
         },
         body: JSON.stringify({
           email: payerEmail,
-          amount: balanceMinor,
+          amount: chargeMinor,
           reference: providerReference,
           currency: invoice.currency,
           callback_url: callbackUrl,
@@ -211,7 +214,7 @@ const initializePayment = async (req, res) => {
         },
         body: JSON.stringify({
           tx_ref: providerReference,
-          amount: balanceMinor / 100,
+          amount: chargeMinor / 100,
           currency: invoice.currency,
           redirect_url: callbackUrl,
           subaccounts: [{ id: subaccount }],

@@ -42,7 +42,8 @@
     async charts() {
       const d = await api('/platform/charts');
       return barChart('New schools', d.months, d.schools) + barChart('New students', d.months, d.students)
-        + barChart('Subscription revenue paid to the platform', d.months, d.revenueMinor, naira);
+        + barChart('Subscription revenue paid to the platform', d.months, d.revenueMinor, naira)
+        + panel('Download revenue', '<p class="muted">Subscription payments only. School fees are not included.</p><form data-rp-revenue><label>From <input type="date" name="from" required></label> <label>To <input type="date" name="to" required></label> <button class="btn btn-sm btn-primary">Download CSV</button></form>');
     },
     async billing() {
       const [{ plans }, od] = await Promise.all([api('/platform/plans'), api(`/platform/overdue?page=${page('overdue')}`)]);

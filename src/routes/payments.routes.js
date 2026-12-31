@@ -16,6 +16,7 @@ const { requireTenant } = require('../middlewares/tenant');
 const school = [isAuthenticated, requireTenant];
 const tools = require('../controller/school-tools.controller');
 router.post('/invoices/bulk', ...school, requireRole('admin', 'finance'), requireActiveSubscription, tools.bulkInvoice);
+router.put('/invoices/:invoiceId/instalments', ...school, requireRole('admin', 'finance'), requireActiveSubscription, require('../controller/reports.controller').setInstalments);
 router.get('/students', ...school, requireRole('admin', 'superadmin', 'finance'), requireActiveSubscription, listInvoiceStudents);
 router.get('/bank-account', ...school, requireRole('admin', 'finance', 'student'), b.getSchoolBank);
 router.put('/bank-account', ...school, requireRole('admin'), b.saveSchoolBank);

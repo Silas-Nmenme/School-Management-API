@@ -12,6 +12,7 @@ require('../models/academic-session.schema');
 require('../models/semester.schema');
 const { handle, fail } = require('./platform.controller');
 const { emailStudent, money } = require('../services/student-mail');
+const { overdueMinor } = require('../services/instalments');
 
 const teaching = ['staff', 'teacher', 'lecturer'];
 const valid = (id) => (mongoose.isValidObjectId(id) ? id : null);
@@ -105,7 +106,7 @@ const unpaid = async (req) => {
     const row = owing.get(key) || { student: String(invoice.student), currency: invoice.currency, balanceMinor: 0, invoices: [], overdue: 0, remindedAt: null };
     row.balanceMinor += balance;
     row.invoices.push(invoice._id);
-    if (invoice.dueAt && invoice.dueAt < new Date()) row.overdue += 1;
+    if (overdueMinor(invoice, invoice.amountMinor - balance) > 0) row.overdue += 1;
     if (invoice.remindedAt && (!row.remindedAt || invoice.remindedAt > row.remindedAt)) row.remindedAt = invoice.remindedAt;
     owing.set(key, row);
   }
