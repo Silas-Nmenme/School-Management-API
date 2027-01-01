@@ -35,7 +35,7 @@
             p.status === 'pending' ? 'Awaiting confirmation' : p.status === 'successful' ? 'Confirmed' : `Not confirmed: ${h(p.rejectionReason)}`]), '')) : '');
       } else {
         box.innerHTML = panel(`Transfers awaiting confirmation (${list.total})`, table(['Student', 'Invoice', 'Amount', 'Sender', 'Reference', 'Date', ''], list.items.map((p) => [
-          h(`${p.student?.Firstname || ''} ${p.student?.Lastname || ''}`), h(p.invoice?.invoiceNumber), cash(p.amountMinor, p.currency), h(p.transfer?.payerName), h(p.providerReference), day(p.transfer?.paidOn),
+          h(`${p.student?.Firstname || ''} ${p.student?.Lastname || ''}`), h(p.invoice?.invoiceNumber), cash(p.amountMinor, p.currency), h(p.transfer?.payerName), h(p.providerReference) + (p.transfer?.receipt ? ` <button class="btn btn-sm btn-outline" data-download-asset="${h(p.transfer.receipt)}">Receipt</button>` : ''), day(p.transfer?.paidOn),
           `<button class="btn btn-sm btn-primary" data-bl-review="confirm" data-id="${h(p._id)}">Confirm</button> <button class="btn btn-sm btn-outline" data-bl-review="reject" data-id="${h(p._id)}">Reject</button>`]), 'Nothing is waiting. Check your bank statement before confirming a transfer.'))
           + (role() === 'admin' ? panel(bankAccount ? 'School bank account shown on invoices' : 'Add your school bank account', `${bankAccount ? '' : '<p>Students cannot pay by transfer until you add this.</p>'}${bankForm(bankAccount, 'school-bank')}`) : '');
       }
@@ -47,10 +47,27 @@
     if (!bankAccount) return say('Your school has not added its bank account yet', 'error');
     const dialog = document.createElement('dialog');
     dialog.className = 'rc';
-    dialog.innerHTML = `<h2>Pay by bank transfer</h2>${bank(bankAccount)}<form data-bl-form="transfer" data-id="${h(invoiceId)}"><div class="form-grid">${input('Amount you sent', 'amount', `type="number" step="0.01" min="0.01" max="${balance / 100}" value="${balance / 100}"`)}${input('Date sent', 'paidOn', `type="date" max="${today()}" value="${today()}"`)}${input('Name on the sending account', 'payerName', 'maxlength="100"')}${input('Transfer reference or session ID', 'reference', 'maxlength="100"')}</div><div class="toolbar-actions" style="margin-top:12px"><button class="btn btn-primary">I have sent the money</button><button type="button" class="btn btn-outline" data-bl-close>Cancel</button></div></form>`;
+    dialog.innerHTML = `<h2>Pay by bank transfer</h2>${bank(bankAccount)}<form data-bl-form="transfer" data-id="${h(invoiceId)}"><div class="form-grid">${input('Amount you sent', 'amount', `type="number" step="0.01" min="0.01" max="${balance / 100}" value="${balance / 100}"`)}${input('Date sent', 'paidOn', `type="date" max="${today()}" value="${today()}"`)}${input('Name on the sending account', 'payerName', 'maxlength="100"')}${input('Transfer reference or session ID', 'reference', 'maxlength="100"')}<label class="field">Receipt or screenshot (optional)<input name="receiptFile" type="file" accept="application/pdf,image/jpeg,image/png"></label></div><div class="toolbar-actions" style="margin-top:12px"><button class="btn btn-primary">I have sent the money</button><button type="button" class="btn btn-outline" data-bl-close>Cancel</button></div></form>`;
     dialog.addEventListener('close', () => dialog.remove());
     document.body.appendChild(dialog);
     dialog.showModal();
+  }
+
+  async function uploadReceipt(file) {
+    const prepared = await api('/files/presign', 'POST', { purpose: 'other', originalName: file.name, mimeType: file.type, sizeBytes: file.size });
+    let options = { method: 'PUT', headers: { 'Content-Type': file.type }, body: file }, confirm = {};
+    if (prepared.provider === 'cloudinary') {
+      const data = new FormData();
+      Object.entries(prepared.uploadFields).forEach(([k, v]) => data.append(k, String(v)));
+      data.append('file', file);
+      options = { method: 'POST', body: data };
+    }
+    const response = await fetch(prepared.uploadUrl, options);
+    const stored = prepared.provider === 'cloudinary' ? await response.json().catch(() => ({})) : {};
+    if (!response.ok) throw new Error(`Receipt upload failed: ${stored.error?.message || response.status}`);
+    if (stored.resource_type) confirm = { resourceType: stored.resource_type };
+    await api(`/files/${prepared.assetId}/confirm`, 'PATCH', confirm);
+    return prepared.assetId;
   }
 
   // ---- Student: return to the dashboard once the school confirms ----
@@ -149,6 +166,9 @@
     try {
       const kind = form.dataset.blForm;
       if (kind === 'transfer') {
+        const file = form.elements.receiptFile.files[0];
+        delete body.receiptFile;
+        if (file) body.receiptAssetId = await uploadReceipt(file);
         const { payment } = await api(`/payments/invoices/${form.dataset.id}/transfer`, 'POST', body);
         localStorage.setItem(watchKey, JSON.stringify([...watched(), payment._id]));
         form.closest('dialog').close();

@@ -42,7 +42,13 @@ const submitTransfer = handle(async (req) => {
   if (await Payment.exists({ invoice: invoice._id, provider: 'bank_transfer', status: 'pending' })) throw fail(409, 'A transfer for this invoice is already awaiting confirmation');
   const reference = text(b.reference, 100, 'Transfer reference');
   if (await Payment.exists({ tenant: req.tenantId, providerReference: reference })) throw fail(409, 'That reference has already been used');
-  const payment = await Payment.create({ tenant: req.tenantId, invoice: invoice._id, student: invoice.student, provider: 'bank_transfer', providerReference: reference, currency: invoice.currency, amountMinor, status: 'pending', transfer: { payerName: text(b.payerName, 100, 'Sender name'), paidOn } });
+  let receipt;
+  if (b.receiptAssetId) {
+    const asset = mongoose.isValidObjectId(b.receiptAssetId) && await require('../models/file-asset.schema').findOne({ _id: b.receiptAssetId, tenant: req.tenantId, owner: req.auth.id, status: 'uploaded' });
+    if (!asset) throw fail(400, 'The receipt did not upload. Choose the file again.');
+    receipt = asset._id;
+  }
+  const payment = await Payment.create({ tenant: req.tenantId, invoice: invoice._id, student: invoice.student, provider: 'bank_transfer', providerReference: reference, currency: invoice.currency, amountMinor, status: 'pending', transfer: { payerName: text(b.payerName, 100, 'Sender name'), paidOn, receipt } });
   return { payment };
 });
 

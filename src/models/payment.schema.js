@@ -16,7 +16,7 @@ const paymentSchema = new mongoose.Schema({
   },
   providerResponse: { type: mongoose.Schema.Types.Mixed, default: null },
   paidAt: { type: Date, default: null },
-  transfer: { payerName: String, paidOn: Date },
+  transfer: { payerName: String, paidOn: Date, receipt: { type: mongoose.Schema.Types.ObjectId, ref: 'FileAsset' } },
   rejectionReason: String,
   reviewedBy: String
 }, { timestamps: true, versionKey: false });

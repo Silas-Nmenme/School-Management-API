@@ -41,7 +41,7 @@ const cleanQuestions = (input) => {
 
 const getQuestions = handle(async (req) => {
   const exam = await examFor(req, req.params.examId);
-  return { title: exam.title, questions: exam.questions || [], locked: Boolean(await ExamAttempt.exists({ tenant: req.tenantId, exam: exam._id })) };
+  return { title: exam.title, startsAt: exam.startsAt, endsAt: exam.endsAt, durationMinutes: exam.durationMinutes, shuffle: exam.shuffle, questions: exam.questions || [], locked: Boolean(await ExamAttempt.exists({ tenant: req.tenantId, exam: exam._id })) };
 });
 
 const saveQuestions = handle(async (req) => {
@@ -56,12 +56,37 @@ const saveQuestions = handle(async (req) => {
 
 const updateExam = handle(async (req) => {
   const exam = await examFor(req, req.params.examId);
-  const status = req.body?.status;
-  if (!['draft', 'published', 'closed'].includes(status)) throw fail(400, 'Choose a valid status');
-  if (status === 'published' && exam.endsAt < new Date()) throw fail(409, 'The end time has passed. Create the exam again with a new date.');
-  exam.status = status;
+  const b = req.body || {};
+  for (const field of ['startsAt', 'endsAt']) {
+    if (b[field] === undefined) continue;
+    if (Number.isNaN(new Date(b[field]).getTime())) throw fail(400, 'Enter a valid date and time');
+    exam[field] = new Date(b[field]);
+  }
+  if (b.durationMinutes !== undefined) {
+    const minutes = Number(b.durationMinutes);
+    if (!Number.isInteger(minutes) || minutes < 1 || minutes > 600) throw fail(400, 'Duration must be from 1 to 600 minutes');
+    exam.durationMinutes = minutes;
+  }
+  if (b.shuffle !== undefined) exam.shuffle = Boolean(b.shuffle);
+  if (exam.endsAt <= exam.startsAt) throw fail(400, 'The end time must be after the start time');
+  if (b.status !== undefined) {
+    if (!['draft', 'published', 'closed'].includes(b.status)) throw fail(400, 'Choose a valid status');
+    if (b.status === 'published' && exam.endsAt < new Date()) throw fail(409, 'The end time has passed. Change the dates first.');
+    exam.status = b.status;
+  }
   await exam.save();
-  return { status };
+  return { status: exam.status, startsAt: exam.startsAt, endsAt: exam.endsAt, durationMinutes: exam.durationMinutes, shuffle: exam.shuffle };
+});
+
+// The same student always gets the same order, so resuming does not reshuffle
+const order = (list, seed) => list.map((item, i) => [crypto.createHash('sha256').update(`${seed}:${i}`).digest('hex'), item])
+  .sort((a, b) => a[0].localeCompare(b[0])).map(([, item]) => item);
+
+const leftTab = handle(async (req) => {
+  const { attempt } = await mine(req);
+  attempt.leftCount = (attempt.leftCount || 0) + 1;
+  await attempt.save();
+  return { leftCount: attempt.leftCount };
 });
 
 // Works out the score and, once nothing is left to mark, files the result for approval
@@ -126,7 +151,11 @@ const paper = handle(async (req) => {
     secondsLeft: Math.max(0, Math.round((getAttemptDeadline(attempt, exam).getTime() - Date.now()) / 1000)),
     answers: attempt.answers || {},
     // The correct option is deliberately left out
-    questions: (exam.questions || []).map((q) => ({ id: q._id, type: q.type, prompt: q.prompt, options: q.options, marks: q.marks }))
+    questions: (exam.shuffle ? order(exam.questions || [], attempt.id) : exam.questions || []).map((q) => {
+      // value stays the original position, so marking is unaffected by shuffling
+      const choices = (q.options || []).map((label, value) => ({ label, value }));
+      return { id: q._id, type: q.type, prompt: q.prompt, marks: q.marks, choices: exam.shuffle ? order(choices, `${attempt.id}:${q._id}`) : choices };
+    })
   };
 });
 
@@ -161,6 +190,7 @@ const marking = handle(async (req) => {
       student: a.student && { name: `${a.student.Firstname} ${a.student.Lastname}`, studentId: a.student.studentId },
       status: a.status,
       score: a.score,
+      leftCount: a.leftCount || 0,
       written: a.status === 'in_progress' ? [] : written.map((q) => ({ id: q._id, prompt: q.prompt, marks: q.marks, answer: a.answers?.[String(q._id)] || '', given: a.textMarks?.[String(q._id)] ?? null }))
     }))
   };
@@ -185,4 +215,4 @@ const mark = handle(async (req) => {
   return { score: attempt.score };
 });
 
-module.exports = { getQuestions, saveQuestions, updateExam, paper, saveAnswers, submit, marking, mark };
+module.exports = { leftTab, getQuestions, saveQuestions, updateExam, paper, saveAnswers, submit, marking, mark };

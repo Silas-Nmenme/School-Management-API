@@ -21,6 +21,7 @@ const examSchema = new mongoose.Schema({
     }],
     select: false
   },
+  shuffle: { type: Boolean, default: false },
   createdBy: { type: mongoose.Schema.Types.ObjectId, ref: 'Staff', required: true }
 }, { timestamps: true, versionKey: false });
 

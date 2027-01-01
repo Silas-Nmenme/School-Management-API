@@ -90,6 +90,13 @@
       throw error;
     }
 
+    // Two-step sign-in: ask for the emailed code, then carry on as a normal login
+    if (data && data.twoFactorRequired) {
+      const code = window.prompt('Enter the 6-digit code we emailed you');
+      if (!code) throw new Error('Sign-in cancelled');
+      return request('/account/verify-2fa', { method: 'POST', auth: false, body: JSON.stringify({ challenge: data.challenge, code: code.trim() }) });
+    }
+
     return data;
   }
 

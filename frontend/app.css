@@ -293,3 +293,16 @@ tr:last-child td { border-bottom: 0; }
 #admission-wizard [hidden] { display: none !important; }
 
 @media print { .sidebar, .topbar, [data-print], #transcript-lookup { display: none !important; } }
+
+/* Phones: wide tables scroll, inline forms stack, controls are easy to tap */
+@media (max-width: 780px) {
+  .content { overflow-x: hidden; }
+  .table-wrap, .panel-body { max-width: 100%; overflow-x: auto; }
+  .content input:not([type=checkbox]):not([type=radio]), .content select, .content textarea { max-width: 100%; font-size: 16px; }
+  .content .btn { min-height: 40px; }
+  .content .panel-body form > label { display: block; margin-bottom: 10px; }
+  .content .panel-header { flex-wrap: wrap; gap: 8px; }
+  .content article.rc { overflow-x: auto; }
+  .content .toolbar-actions { flex-wrap: wrap; }
+  dialog { max-width: calc(100vw - 24px); }
+}

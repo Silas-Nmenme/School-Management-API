@@ -25,6 +25,7 @@
   function page(route) {
     const role = SchoolApp.getRole();
     window.EdvoraAssess.page(route, role);
+    window.EdvoraMe.page(route, role);
     if (route === 'lms') window.EdvoraReports.attendance(role);
     if (route === 'settings' && role === 'admin') window.EdvoraAccount.logoPanel();
     if (route === 'payments' && ['admin', 'finance'].includes(role)) bulkBilling();

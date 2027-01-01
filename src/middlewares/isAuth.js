@@ -1,5 +1,14 @@
 const Tenant = require('../models/tenant.schema');
 const jwt = require('jsonwebtoken');
+const mongoose = require('mongoose');
+const { modelFor } = require('../services/account-model');
+
+// True when the password changed, or "sign out everywhere" was used, after this token was issued
+const canBeRevoked = ({ id, iat }) => mongoose.connection.readyState === 1 && mongoose.isValidObjectId(id) && Boolean(iat);
+const signedOut = async ({ id, role, iat }) => {
+    const account = await modelFor(role).findById(id).select('tokensValidAfter').lean();
+    return Boolean(account?.tokensValidAfter && iat * 1000 < account.tokensValidAfter.getTime());
+};
 
 const isAuthenticated = async (req, res, next) => {
     try {
@@ -17,6 +26,10 @@ const isAuthenticated = async (req, res, next) => {
 
         if (!decoded) {
             return res.status(401).json({ message: 'Invalid token' });
+        }
+        // Only waits on the database when there is an account to look up
+        if (canBeRevoked(decoded) && await signedOut(decoded)) {
+            return res.status(401).json({ message: 'Your session has ended. Please sign in again.' });
         }
         const isPlatformAdmin = decoded.role === 'superadmin' && !decoded.tenantId;
         // A school token without a matching tenant must never reach that school's data

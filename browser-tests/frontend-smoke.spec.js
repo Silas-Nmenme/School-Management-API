@@ -444,7 +444,7 @@ test('student can request eligible courses, submit an exam, and pay an invoice',
       requests.push({ method: request.method(), path, body: request.postDataJSON() });
       data = { attempt: { _id: 'attempt1' }, durationMinutes: 60, expiresAt: new Date(Date.now() + 3_600_000).toISOString() };
     } else if (path === '/exams/attempts/attempt1/paper') {
-      data = { title: 'Exam', secondsLeft: 3600, answers: {}, questions: [{ id: 'q1', type: 'choice', prompt: 'Pick one', options: ['a', 'b'], marks: 1 }] };
+      data = { title: 'Exam', secondsLeft: 3600, answers: {}, questions: [{ id: 'q1', type: 'choice', prompt: 'Pick one', choices: [{ label: 'a', value: 0 }, { label: 'b', value: 1 }], marks: 1 }] };
     } else if (path === '/exams/attempts/attempt1/answers') {
       data = { saved: true };
     } else if (path === '/exams/attempts/attempt1/submit') {

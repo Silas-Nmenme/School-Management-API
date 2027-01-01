@@ -84,6 +84,9 @@ app.get('/api/health', (req, res) => {
 
 
 // API Routes
+// Both must come before the routes they watch
+app.use(require('./src/middlewares/error-alerts'));
+app.use(['/api/students/login', '/api/staff/login', '/api/admin/login'], require('./src/middlewares/two-factor'));
 app.use('/api/students', studentRoutes);
 app.use('/api/admin', adminRoutes);
 app.use('/api/applications', applicationsRoutes);

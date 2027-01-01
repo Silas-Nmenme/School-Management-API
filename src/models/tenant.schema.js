@@ -58,6 +58,8 @@ const tenantSchema = new mongoose.Schema({
   bankAccount: { bankName: String, accountName: String, accountNumber: String },
   // The school's own subaccount with each payment provider, so online fees settle to the school
   gateway: { paystackSubaccount: String, flutterwaveSubaccount: String },
+  // Delete rejected applicants' documents after this many months; 0 keeps them
+  retentionMonths: { type: Number, default: 0 },
   statusReason: { type: String, trim: true, default: '' },
   customDomains: [{
     type: String,

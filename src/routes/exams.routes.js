@@ -34,6 +34,7 @@ router.patch('/:examId', ...teacher, paper.updateExam);
 router.get('/:examId/marking', ...teacher, paper.marking);
 router.post('/attempts/:attemptId/mark', ...teacher, paper.mark);
 router.get('/attempts/:attemptId/paper', ...candidate, paper.paper);
+router.post('/attempts/:attemptId/left', ...candidate, paper.leftTab);
 router.patch('/attempts/:attemptId/answers', ...candidate, paper.saveAnswers);
 
 module.exports = router;

@@ -23,4 +23,16 @@ const reports = require('../controller/reports.controller');
 router.get('/attendance-report', ...signedIn, teachers, reports.attendanceReport);
 router.put('/logo', isAuthenticated, requireRole('admin'), requireTenant, require('../controller/account.controller').saveLogo);
 
+const p = require('../controller/profile.controller');
+const studentSelf = [isAuthenticated, requireRole('student'), requireTenant];
+router.get('/id-card', ...studentSelf, p.idCard);
+router.put('/photo', ...studentSelf, p.savePhoto);
+router.put('/whatsapp', ...studentSelf, p.saveWhatsApp);
+
+const keep = require('../controller/retention.controller');
+router.get('/retention', isAuthenticated, requireRole('admin'), requireTenant, keep.preview);
+router.put('/retention', isAuthenticated, requireRole('admin'), requireTenant, keep.save);
+router.post('/retention/run', isAuthenticated, requireRole('admin'), requireTenant, keep.run);
+router.post('/cron/retention', keep.cron);
+
 module.exports = router;

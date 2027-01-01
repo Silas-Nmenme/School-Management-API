@@ -11,6 +11,8 @@ const examAttemptSchema = new mongoose.Schema({
   // Marks given by a lecturer for written answers, by question ID
   textMarks: { type: mongoose.Schema.Types.Mixed, default: null },
   score: { type: Number, default: null },
+  // Times the student switched away from the exam tab
+  leftCount: { type: Number, default: 0 },
   integrityHash: { type: String, default: null }
 }, { timestamps: true, versionKey: false });
 

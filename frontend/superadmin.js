@@ -132,6 +132,7 @@
     }
     const target = document.getElementById('sa-view');
     if (mine === version && target) target.innerHTML = html;
+    if (mine === version && tab === 'audit') window.EdvoraMe.security();
   }
   const refresh = () => render(location.hash.startsWith('#/helpdesk') ? 'helpdesk' : 'console');
 

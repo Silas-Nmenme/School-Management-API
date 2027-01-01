@@ -41,5 +41,6 @@ const adminSchema = new mongoose.Schema({
 });
 
 adminSchema.index({ tenant: 1, email: 1 }, { unique: true, sparse: true });
+adminSchema.plugin(require('./account-security'));
 const Admin = mongoose.model('Admin', adminSchema);
 module.exports = Admin;

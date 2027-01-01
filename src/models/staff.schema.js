@@ -67,5 +67,6 @@ const staffSchema = new mongoose.Schema({
 
 staffSchema.index({ tenant: 1, email: 1 }, { unique: true, sparse: true });
 staffSchema.index({ tenant: 1, phone: 1 }, { unique: true, sparse: true });
+staffSchema.plugin(require('./account-security'));
 const Staff = mongoose.model('Staff', staffSchema);
 module.exports = Staff;

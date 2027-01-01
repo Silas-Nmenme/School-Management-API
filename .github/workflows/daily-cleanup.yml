@@ -1,0 +1,14 @@
+# Calls the retention cleanup once a day. Add API_URL and CRON_SECRET under the repository's Actions secrets.
+name: Daily cleanup
+on:
+  schedule:
+    - cron: '15 2 * * *'
+  workflow_dispatch:
+jobs:
+  retention:
+    runs-on: ubuntu-latest
+    steps:
+      - run: curl --fail -X POST -H "Authorization: Bearer $CRON_SECRET" "$API_URL/api/tools/cron/retention"
+        env:
+          API_URL: ${{ secrets.API_URL }}
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}

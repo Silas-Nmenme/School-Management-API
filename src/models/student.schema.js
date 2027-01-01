@@ -146,5 +146,7 @@ studentSchema.index({ tenant: 1, email: 1 }, { unique: true, sparse: true });
 studentSchema.index({ tenant: 1, phone: 1 }, { unique: true, sparse: true });
 studentSchema.index({ tenant: 1, studentId: 1 }, { unique: true, sparse: true });
 
+studentSchema.plugin(require('./account-security'));
+studentSchema.add({ photo: { type: String, default: null }, whatsappOptInAt: { type: Date, default: null } });
 const Student = mongoose.model('Student', studentSchema);
 module.exports = Student;

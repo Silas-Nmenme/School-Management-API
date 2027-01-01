@@ -13,6 +13,7 @@ require('../models/semester.schema');
 const { handle, fail } = require('./platform.controller');
 const { emailStudent, money } = require('../services/student-mail');
 const { overdueMinor } = require('../services/instalments');
+const { toInternational } = require('../services/whatsapp');
 
 const teaching = ['staff', 'teacher', 'lecturer'];
 const valid = (id) => (mongoose.isValidObjectId(id) ? id : null);
@@ -115,10 +116,10 @@ const unpaid = async (req) => {
 
 const debtors = handle(async (req) => {
   const rows = await unpaid(req);
-  const students = await Student.find({ tenant: req.tenantId, _id: { $in: rows.map((r) => r.student) } }).select('Firstname Lastname studentId currentLevel email').lean();
+  const students = await Student.find({ tenant: req.tenantId, _id: { $in: rows.map((r) => r.student) } }).select('Firstname Lastname studentId currentLevel email phone').lean();
   const items = rows.map(({ invoices, ...row }) => {
     const s = students.find((x) => String(x._id) === row.student);
-    return s && { ...row, name: `${s.Firstname} ${s.Lastname}`, studentId: s.studentId, level: s.currentLevel, email: s.email };
+    return s && { ...row, name: `${s.Firstname} ${s.Lastname}`, studentId: s.studentId, level: s.currentLevel, email: s.email, whatsapp: toInternational(s.phone) };
   }).filter((r) => r && (!req.query.level || r.level === req.query.level)).sort((a, b) => b.balanceMinor - a.balanceMinor);
   return { items };
 });
