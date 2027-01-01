@@ -192,13 +192,13 @@ const submitExamAttempt = async (req, res) => {
   }
 };
 
-const publishExamResult = async (req, res) => {
+const saveExamResultDraft = async (req, res) => {
   try {
     const { exam, attempt, student, score } = req.body;
     if (!exam || !attempt || !student || score == null) {
       return res.status(400).json({ success: false, message: 'Exam, attempt, student, and score are required' });
     }
-    const examRecord = await Exam.findOne(tenantFilter(req, { _id: exam }));
+    const examRecord = await Exam.findOne(tenantFilter(req, { _id: exam })).select('+questions');
     if (!examRecord) return res.status(404).json({ success: false, message: 'Exam not found' });
     const attemptRecord = await ExamAttempt.findOne(tenantFilter(req, {
       _id: attempt,
@@ -209,9 +209,19 @@ const publishExamResult = async (req, res) => {
     if (!attemptRecord) {
       return res.status(400).json({ success: false, message: 'A submitted attempt for this exam and student is required' });
     }
-    if (score < 0 || score > examRecord.maxScore) {
+    const numericScore = Number(score);
+    if (!Number.isFinite(numericScore) || numericScore < 0 || numericScore > examRecord.maxScore) {
       return res.status(400).json({ success: false, message: `Score must be between 0 and ${examRecord.maxScore}` });
     }
+    if (examRecord.questions?.length) {
+      return res.status(409).json({ success: false, message: 'Use question-level marking for exams with a question paper' });
+    }
+    const existingResult = await ExamResult.findOne(tenantFilter(req, { exam, student }));
+    if (existingResult?.published) {
+      return res.status(409).json({ success: false, message: 'This result is already published and cannot be changed' });
+    }
+    attemptRecord.score = numericScore;
+    await attemptRecord.save();
     const result = await ExamResult.findOneAndUpdate(
       tenantFilter(req, { exam, student }),
       {
@@ -219,17 +229,47 @@ const publishExamResult = async (req, res) => {
         exam,
         attempt,
         student,
-        score,
-        // Only an administrator's entry is released; staff marks wait for approval
-        published: req.auth.role === 'admin' || req.auth.role === 'superadmin',
-        publishedAt: ['admin', 'superadmin'].includes(req.auth.role) ? new Date() : null,
-        gradedBy: req.auth.id
+        score: numericScore,
+        approvalStatus: 'draft',
+        published: false,
+        publishedAt: null,
+        gradedBy: req.auth.id,
+        approvedBy: null,
+        approvedAt: null
       },
       { new: true, upsert: true, runValidators: true, setDefaultsOnInsert: true }
     );
-    res.status(200).json({ success: true, result });
+    res.status(200).json({ success: true, result, message: 'Result saved as a draft. Submit the exam results for administrator approval when marking is complete.' });
   } catch (error) {
     res.status(500).json({ success: false, message: 'Failed to publish exam result' });
+  }
+};
+
+const submitExamResultsForApproval = async (req, res) => {
+  try {
+    const examId = req.body?.exam;
+    if (!examId) return res.status(400).json({ success: false, message: 'Exam is required' });
+    const exam = await Exam.findOne(tenantFilter(req, { _id: examId }));
+    if (!exam) return res.status(404).json({ success: false, message: 'Exam not found' });
+
+    const attemptsFilter = tenantFilter(req, { exam: exam._id });
+    if (await ExamAttempt.exists({ ...attemptsFilter, status: 'in_progress' })) {
+      return res.status(409).json({ success: false, message: 'Wait until every active exam attempt is submitted or timed out' });
+    }
+    if (await ExamAttempt.exists({ ...attemptsFilter, status: { $in: ['submitted', 'timed_out'] }, score: null })) {
+      return res.status(409).json({ success: false, message: 'Mark every written answer before submitting results for approval' });
+    }
+
+    const staged = await ExamResult.updateMany(
+      tenantFilter(req, { exam: exam._id, published: false, approvalStatus: 'draft' }),
+      { $set: { approvalStatus: 'pending' } }
+    );
+    if (!staged.modifiedCount) {
+      return res.status(409).json({ success: false, message: 'There are no completed draft results to submit for approval' });
+    }
+    res.status(200).json({ success: true, submitted: staged.modifiedCount });
+  } catch (error) {
+    res.status(500).json({ success: false, message: 'Failed to submit exam results for approval' });
   }
 };
 
@@ -250,7 +290,8 @@ module.exports = {
   getExamAttempt,
   startExamAttempt,
   submitExamAttempt,
-  publishExamResult,
+  saveExamResultDraft,
+  submitExamResultsForApproval,
   listPublishedResults,
   getAttemptDeadline
 };

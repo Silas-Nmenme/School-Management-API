@@ -508,7 +508,7 @@ test('student can request eligible courses, submit an exam, and pay an invoice',
   await page.getByRole('button', { name: 'Continue to payment' }).click();
   await expect(page.getByRole('heading', { name: 'Checkout ready' })).toBeVisible();
 
-  await page.goto('/?school=greenfield#/library');
+  await page.goto('/?school=greenfield#/library', { waitUntil: 'domcontentloaded' });
   await expect(page.getByText('Course notes')).toBeVisible();
   await page.getByRole('button', { name: 'Download' }).click();
   await expect(page.getByRole('heading', { name: 'Download ready' })).toBeVisible();
@@ -601,51 +601,97 @@ test('school admins import tenant-scoped curriculum through the catalogue', asyn
   });
 });
 
-test('staff can inspect exam attempts and publish a result', async ({ page }) => {
+test('only exam officers review attempts and submit marked exam results for approval', async ({ page }) => {
   await page.addInitScript(() => {
-    localStorage.setItem('userRole', 'staff');
-    localStorage.setItem('token', 'staff-test-token');
+    localStorage.setItem('userRole', 'exam_officer');
+    localStorage.setItem('token', 'exam-officer-test-token');
     localStorage.setItem('tenantSlug', 'greenfield');
   });
 
   const requests = [];
-  const attempt = {
-    _id: 'attempt1',
-    status: 'submitted',
-    submittedAt: '2026-12-24T12:00:00.000Z',
-    exam: { _id: 'exam1', title: 'Midterm', maxScore: 100 },
-    student: { _id: 'student1', Firstname: 'Jane', Lastname: 'Doe', studentId: 'S-1' }
-  };
   await page.route('https://school-management-api-zeta-two.vercel.app/api/**', async route => {
     const request = route.request();
     const path = new URL(request.url()).pathname.replace('/api', '');
     let data = {};
     if (path === '/tenants/greenfield') data = { tenant: { name: 'Greenfield College', settings: {} } };
-    else if (path === '/exams') data = { exams: [] };
+    else if (path === '/exams') data = { exams: [{ _id: 'exam1', title: 'Midterm', maxScore: 10, status: 'closed', startsAt: '2026-12-24T10:00:00.000Z', endsAt: '2026-12-24T12:00:00.000Z', offering: { course: { name: 'Biology' } } }] };
     else if (path === '/exams/results/published') data = { results: [] };
     else if (path === '/academics/offerings') data = { offerings: [] };
-    else if (path === '/exams/attempts') data = { attempts: [attempt] };
-    else if (path === '/exams/attempts/attempt1') data = { attempt: { ...attempt, answers: { q1: 'answer' } } };
-    else if (path === '/exams/results') {
+    else if (path === '/exams/exam1/marking') data = {
+      title: 'Midterm',
+      maxScore: 10,
+      attempts: [{
+        _id: 'attempt1',
+        status: 'submitted',
+        score: null,
+        student: { name: 'Jane Doe', studentId: 'S-1' },
+        questions: [
+          { id: 'q1', type: 'choice', prompt: 'What is 2 + 2?', marks: 2, answer: '4', correctAnswer: '4', correct: true, earned: 2 },
+          { id: 'q2', type: 'text', prompt: 'Explain photosynthesis.', marks: 8, answer: 'Plants convert light into energy.', given: null }
+        ]
+      }]
+    };
+    else if (path === '/exams/attempts/attempt1/mark') {
       requests.push({ method: request.method(), path, body: request.postDataJSON() });
-      data = { result: { score: 75 } };
+      data = { score: 10 };
+    } else if (path === '/exams/results/submit-for-approval') {
+      requests.push({ method: request.method(), path, body: request.postDataJSON() });
+      data = { submitted: 1 };
     }
     await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(data) });
   });
 
   await page.goto('/?school=greenfield#/exams');
+  await expect(page.locator('[data-route="approvals"]')).toHaveCount(0);
+  await page.locator('[data-xp-marking="exam1"]').first().click();
+  await expect(page.getByText('Correct answer: 4')).toBeVisible();
+  await expect(page.getByText('Explain photosynthesis.')).toBeVisible();
+  await page.locator('[data-xp-score-set="q2"][data-score="8"]').click();
+  await expect(page.locator('[data-xp-total]')).toHaveText('10');
+  await page.getByRole('button', { name: 'Save question marks' }).click();
+  await expect(page.getByText('Marks saved')).toBeVisible();
+  await page.getByRole('button', { name: 'Submit results for admin approval' }).click();
+  await expect(page.getByText('1 result(s) sent to the administrator for approval')).toBeVisible();
+  expect(requests).toEqual([
+    { method: 'POST', path: '/exams/attempts/attempt1/mark', body: { marks: { q2: '8' } } },
+    { method: 'POST', path: '/exams/results/submit-for-approval', body: { exam: 'exam1' } }
+  ]);
+});
+
+test('administrators can approve pending results and exam officers cannot', async ({ page }) => {
+  await page.addInitScript(() => {
+    localStorage.setItem('userRole', 'admin');
+    localStorage.setItem('token', 'admin-test-token');
+    localStorage.setItem('tenantSlug', 'greenfield');
+  });
+
+  let approved = false;
+  let approvalRequest;
+  await page.route('https://school-management-api-zeta-two.vercel.app/api/**', async route => {
+    const request = route.request();
+    const path = new URL(request.url()).pathname.replace('/api', '');
+    let data = {};
+    if (path === '/tenants/greenfield') data = { tenant: { name: 'Greenfield College', settings: {} } };
+    else if (path === '/desk/results/pending') data = { results: approved ? [] : [{
+      _id: 'result1',
+      score: 8,
+      exam: { title: 'Midterm', maxScore: 10 },
+      student: { studentId: 'S-1', Firstname: 'Jane', Lastname: 'Doe' }
+    }] };
+    else if (path === '/desk/results/approve') {
+      approvalRequest = request.postDataJSON();
+      approved = true;
+      data = { approved: 1 };
+    }
+    await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(data) });
+  });
+
+  await page.goto('/?school=greenfield#/approvals');
   await expect(page.getByText('Jane Doe')).toBeVisible();
-  await page.getByRole('button', { name: 'View answers' }).click();
-  await expect(page.locator('.code-block')).toContainText('"q1": "answer"');
-  await page.locator('[data-close-workspace-modal]').click();
-  await page.locator('[data-use-exam-attempt="attempt1"]').click();
-  await page.locator('#exam-result-form [name="score"]').fill('75');
-  await page.locator('#exam-result-form button[type="submit"]').click();
-  expect(requests).toEqual([{
-    method: 'POST',
-    path: '/exams/results',
-    body: { exam: 'exam1', attempt: 'attempt1', student: 'student1', score: 75 }
-  }]);
+  await page.getByRole('checkbox', { name: /Midterm/ }).check();
+  await page.getByRole('button', { name: 'Approve and publish selected' }).click();
+  await expect.poll(() => approvalRequest).toEqual({ results: [{ id: 'result1', score: '8' }] });
+  await expect(page.getByText('No results are waiting for approval.')).toBeVisible();
 });
 
 test('finance users are routed to invoicing without academic administration links', async ({ page }) => {

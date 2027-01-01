@@ -36,7 +36,7 @@ test('roles, password reset and logo end to end', { skip: !base && 'TEST_MONGODB
     const table = {
       '/admin/applications': ['registrar'],
       '/admin/get-all-staff': [],
-      '/desk/results/pending': ['exam_officer'],
+      '/desk/results/pending': ['admin'],
       '/tools/debtors': ['finance'],
       '/payments/invoices': ['finance'],
       '/academics/registrations': ['registrar', 'exam_officer'],

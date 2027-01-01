@@ -492,6 +492,7 @@
       { route: 'lms', icon: '▤', label: 'Learning' },
       { route: 'announcements', icon: '▣', label: 'Announcements' },
       { route: 'exams', icon: '◈', label: 'Examinations' },
+      { route: 'approvals', icon: '✓', label: 'Result approval' },
       { route: 'files', icon: '↥', label: 'Files' },
       { route: 'payments', icon: '₦', label: 'Finance' },
       { route: 'requests', icon: '✉', label: 'Requests' },
@@ -530,7 +531,7 @@
     }
     if (role === 'finance') navigation.push({ route: 'payments', icon: '₦', label: 'Finance' });
     if (role === 'registrar') navigation.push({ route: 'applications', icon: '▧', label: 'Admissions' }, { route: 'academics', icon: '◷', label: 'Registrations' }, { route: 'results', icon: '▤', label: 'Transcripts' });
-    if (role === 'exam_officer') navigation.push({ route: 'exams', icon: '◈', label: 'Examinations' }, { route: 'approvals', icon: '✓', label: 'Result approval' }, { route: 'results', icon: '▤', label: 'Transcripts' }, { route: 'academics', icon: '◷', label: 'Courses' });
+    if (role === 'exam_officer') navigation.push({ route: 'exams', icon: '◈', label: 'Examinations' }, { route: 'results', icon: '▤', label: 'Transcripts' }, { route: 'academics', icon: '◷', label: 'Courses' });
     navigation.push({ route: 'profile', icon: '⚙', label: 'Account' });
     if (!staffDashboardRoles.includes(role)) {
       const nextStep = role === 'finance'

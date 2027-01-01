@@ -49,7 +49,7 @@
 
   function approvals(page) {
     return load(page, 'Result approval', '/desk/results/pending', ({ results }) => results.length
-      ? panel('Awaiting approval', `<form id="approve-form"><p><label><input type="checkbox" data-all> Select all</label></p>${results.map((r) => `<p><label><input type="checkbox" name="result" value="${h(r._id)}" data-score="${h(r.score)}"> ${h(r.student?.studentId)} · ${h(r.student?.Firstname)} ${h(r.student?.Lastname)} · ${h(r.exam?.title)} · <strong>${h(r.score)}/${h(r.exam?.maxScore)}</strong></label></p>`).join('')}<button class="btn btn-primary" type="submit">Approve selected</button></form>`)
+      ? panel('Awaiting approval', `<p>Approving a result publishes it immediately in the student portal.</p><form id="approve-form"><p><label><input type="checkbox" data-all> Select all</label></p>${results.map((r) => `<p><label><input type="checkbox" name="result" value="${h(r._id)}" data-score="${h(r.score)}"> ${h(r.student?.studentId)} · ${h(r.student?.Firstname)} ${h(r.student?.Lastname)} · ${h(r.exam?.title)} · <strong>${h(r.score)}/${h(r.exam?.maxScore)}</strong></label></p>`).join('')}<button class="btn btn-primary" type="submit">Approve and publish selected</button></form>`)
       : '<p>No results are waiting for approval.</p>');
   }
 
@@ -81,7 +81,7 @@
       }
       const chosen = [...event.target.querySelectorAll('[name="result"]:checked')].map((box) => ({ id: box.value, score: box.dataset.score }));
       const { approved } = await SchoolApi.request('/desk/results/approve', { method: 'POST', body: JSON.stringify({ results: chosen }) });
-      SchoolApp.toast(`${approved} result(s) approved`);
+      SchoolApp.toast(`${approved} result(s) published to student portals`);
       location.reload();
     } catch (error) {
       SchoolApp.toast(error.message, 'error');

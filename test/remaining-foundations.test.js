@@ -86,6 +86,7 @@ test('exam results prevent duplicate tenant exam student results', () => {
     );
   assert.ok(index);
   assert.equal(index[1].unique, true);
+  assert.equal(new ExamResult().approvalStatus, 'pending');
 });
 
 test('exam title is unique per tenant and offering', () => {

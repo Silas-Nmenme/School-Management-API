@@ -36,8 +36,27 @@
   // ---- Staff: see sittings and mark written answers ----
   async function marking(id) {
     const d = await api(`/exams/${id}/marking`);
-    screen(card(`Marking: ${d.title}`, d.attempts.length ? d.attempts.map((a) => `<div style="margin-bottom:20px"><p><strong>${h(a.student?.name)}</strong> ${h(a.student?.studentId)}: ${h(a.status.replace('_', ' '))}. ${a.leftCount ? `<strong>Left the tab ${a.leftCount} time(s).</strong> ` : ''}${a.score === null ? (a.status === 'in_progress' ? '' : 'Waiting to be marked') : `Score ${a.score} of ${d.maxScore}`}</p>${a.written.length ? `<form data-xp-mark="${h(a._id)}" data-exam="${h(id)}">${a.written.map((q) => `<p><em>${h(q.prompt)}</em><br><span style="white-space:pre-wrap">${h(q.answer || 'No answer')}</span></p><label>Mark out of ${q.marks} <input name="${h(q.id)}" type="number" min="0" max="${q.marks}" step="0.5" value="${q.given ?? (q.answer ? '' : 0)}" required></label>`).join('')}<div><button class="btn btn-sm btn-primary">Save marks</button></div></form>` : ''}</div>`).join('') + '<p class="muted">Finished scores wait under Result approval until an administrator or exams officer releases them.</p>' : '<p class="muted">No one has started this exam yet.</p>'));
+      const attempts = d.attempts.map((attempt) => {
+        const questions = attempt.questions || [];
+        const manual = questions.filter((question) => question.type === 'text');
+        const questionMarkup = questions.map((question, index) => question.type === 'choice'
+          ? `<article class="panel" style="margin:12px 0"><div class="panel-body"><strong>Question ${index + 1} · ${h(question.marks)} marks</strong><p>${h(question.prompt)}</p><p>Student answer: ${h(question.answer || 'No answer')} · <strong>${question.correct ? 'Correct' : 'Incorrect'}</strong></p><p>Correct answer: ${h(question.correctAnswer)}</p><p>Score: ${h(question.earned)} / ${h(question.marks)}</p></div></article>`
+          : `<article class="panel" style="margin:12px 0"><div class="panel-body"><strong>Question ${index + 1} · ${h(question.marks)} marks</strong><p>${h(question.prompt)}</p><p style="white-space:pre-wrap">${h(question.answer || 'No answer')}</p><label class="field">Mark out of ${h(question.marks)} <input data-xp-manual-score type="number" name="${h(question.id)}" min="0" max="${h(question.marks)}" step="0.5" value="${question.given ?? (question.answer ? '' : 0)}" required></label><div class="toolbar-actions"><button type="button" class="btn btn-sm btn-outline" data-xp-score-set="${h(question.id)}" data-score="${h(question.marks)}">Correct (${h(question.marks)})</button><button type="button" class="btn btn-sm btn-outline" data-xp-score-set="${h(question.id)}" data-score="0">Incorrect (0)</button></div></div></article>`
+        ).join('');
+        const autoScore = questions.filter((question) => question.type === 'choice').reduce((sum, question) => sum + Number(question.earned || 0), 0);
+        const manualScore = manual.reduce((sum, question) => sum + Number(question.given || 0), 0);
+        const currentTotal = autoScore + manualScore;
+        const markingForm = manual.length ? `<form data-xp-mark="${h(attempt._id)}" data-exam="${h(id)}" data-auto-score="${h(autoScore)}"><div>${questionMarkup}</div><p>Total: <strong data-xp-total>${h(currentTotal)}</strong> / ${h(d.maxScore)}</p><button class="btn btn-sm btn-primary">Save question marks</button></form>` : `<div>${questionMarkup}</div><p>Automatic total: <strong>${h(currentTotal)}</strong> / ${h(d.maxScore)}</p>`;
+        return `<section class="panel" style="margin-bottom:16px"><div class="panel-header"><h3>${h(attempt.student?.name || 'Student')} · ${h(attempt.student?.studentId || '')}</h3></div><div class="panel-body"><p>Status: ${h(attempt.status.replace('_', ' '))}. ${attempt.leftCount ? `<strong>Left the tab ${h(attempt.leftCount)} time(s).</strong> ` : ''}${attempt.score === null ? (attempt.status === 'in_progress' ? '' : 'Waiting for written answers to be marked') : `Current score ${h(attempt.score)} of ${h(d.maxScore)}`}</p>${attempt.status === 'in_progress' ? '<p class="muted">The student is still taking this exam; submitted answers will appear here.</p>' : markingForm}</div></section>`;
+      }).join('');
+      screen(card(`Review and mark: ${d.title}`, `${attempts || '<p>No student attempts yet.</p>'}<div class="toolbar-actions"><button type="button" class="btn btn-primary" data-xp-submit-results="${h(id)}">Submit results for admin approval</button></div><p class="muted">All attempts must be submitted and every written answer marked before results can be sent to the administrator.</p>`));
   }
+
+    const updateTotal = (form) => {
+      const manual = [...form.querySelectorAll('[data-xp-manual-score]')].reduce((sum, input) => sum + (Number(input.value) || 0), 0);
+      const total = form.querySelector('[data-xp-total]');
+      if (total) total.textContent = String(Number(form.dataset.autoScore || 0) + manual);
+    };
 
   // ---- Student: sit the exam ----
   const answers = () => Object.fromEntries([...document.querySelectorAll('#xp-paper [data-q]')].filter((el) => el.type !== 'radio' || el.checked).map((el) => [el.dataset.q, el.value]));
@@ -124,7 +143,11 @@
     clearTimeout(sitting.saver);
     sitting.saver = setTimeout(save, 1500);
   };
-  document.addEventListener('input', changed);
+  document.addEventListener('input', (event) => {
+    changed(event);
+    const form = event.target.closest('[data-xp-mark]');
+    if (form && event.target.matches('[data-xp-manual-score]')) updateTotal(form);
+  });
   document.addEventListener('change', (event) => {
     changed(event);
     if (event.target.id === 'xp-csv' && event.target.files[0]) importCsv(event.target.files[0]).catch(fail);
@@ -132,13 +155,25 @@
   });
 
   document.addEventListener('click', async (event) => {
-    const el = event.target.closest('[data-xp-take],[data-xp-edit],[data-xp-marking],[data-xp-status],[data-xp-add],[data-xp-remove],[data-xp-back]');
+    const el = event.target.closest('[data-xp-take],[data-xp-edit],[data-xp-marking],[data-xp-status],[data-xp-add],[data-xp-remove],[data-xp-back],[data-xp-score-set],[data-xp-submit-results]');
     if (!el) return;
     const d = el.dataset;
     try {
       if (d.xpTake) { el.disabled = true; await take(d.xpTake); el.disabled = false; }
       else if (d.xpEdit) await edit(d.xpEdit);
       else if (d.xpMarking) await marking(d.xpMarking);
+      else if (d.xpScoreSet) {
+        const form = el.closest('[data-xp-mark]');
+        if (!form) return;
+        form.elements[d.xpScoreSet].value = d.score;
+        updateTotal(form);
+      }
+      else if (d.xpSubmitResults) {
+        el.disabled = true;
+        const result = await api('/exams/results/submit-for-approval', 'POST', { exam: d.xpSubmitResults });
+        say(`${result.submitted} result(s) sent to the administrator for approval`);
+        await marking(d.xpSubmitResults);
+      }
       else if (d.xpStatus) { await api(`/exams/${d.id}`, 'PATCH', { status: d.xpStatus }); say(d.xpStatus === 'published' ? 'Exam published' : 'Exam closed'); await SchoolWorkspaces.render('exams'); window.EdvoraTools.page('exams'); }
       else if ('xpAdd' in d) document.getElementById('xp-list').insertAdjacentHTML('beforeend', questionForm());
       else if ('xpRemove' in d) el.closest('[data-xp-q]').remove();

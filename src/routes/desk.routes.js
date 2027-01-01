@@ -65,19 +65,19 @@ require('../models/exam.schema');
 require('../models/academic-session.schema');
 require('../models/semester.schema');
 
-router.get('/results/pending', requireRole('admin', 'exam_officer'), run(async (req, res) => {
-  const results = await Result.find({ tenant: req.tenantId, published: false }).sort({ updatedAt: 1 }).limit(500)
+router.get('/results/pending', requireRole('admin'), run(async (req, res) => {
+  const results = await Result.find({ tenant: req.tenantId, published: false, approvalStatus: { $ne: 'draft' } }).sort({ updatedAt: 1 }).limit(500)
     .populate('exam', 'title maxScore').populate('student', 'Firstname Lastname studentId');
   res.json({ results });
 }));
 
-router.post('/results/approve', requireRole('admin', 'exam_officer'), run(async (req, res) => {
+router.post('/results/approve', requireRole('admin'), run(async (req, res) => {
   const items = (Array.isArray(req.body?.results) ? req.body.results : []).filter((r) => mongoose.isValidObjectId(r?.id));
   if (!items.length) return res.status(400).json({ message: 'Select at least one result' });
   // Matching the score means a mark changed after the admin looked at it is not approved
   const outcome = await Result.bulkWrite(items.map(({ id, score }) => ({ updateOne: {
-    filter: { _id: id, tenant: req.tenantId, published: false, score: Number(score) },
-    update: { $set: { published: true, publishedAt: new Date() } }
+    filter: { _id: id, tenant: req.tenantId, published: false, approvalStatus: { $ne: 'draft' }, score: Number(score) },
+    update: { $set: { published: true, approvalStatus: 'approved', publishedAt: new Date(), approvedBy: req.auth.id, approvedAt: new Date() } }
   } })));
   res.json({ approved: outcome.modifiedCount });
 }));

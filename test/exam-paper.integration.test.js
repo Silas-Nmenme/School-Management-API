@@ -21,15 +21,23 @@ test('online examination end to end', { skip: !base && 'TEST_MONGODB_URI not set
   const school = await m('tenant').create({ name: 'Bethel College', slug: 'bethel', contactEmail: 'a@test.io', status: 'active' });
   await m('subscription').create({ tenant: school._id, plan: 'basic', status: 'active', currentPeriodEndsAt: new Date(Date.now() + 864e5) });
   const oid = () => new mongoose.Types.ObjectId();
-  const [ada, bola, lecturer, stranger, offering] = Array.from({ length: 5 }, oid);
+  const [ada, bola, lecturer, examOfficer, stranger, offering] = Array.from({ length: 6 }, oid);
   const put = (collection, doc) => mongoose.connection.collection(collection).insertOne({ tenant: school._id, ...doc });
   await put('courseofferings', { _id: offering, lecturer });
   for (const [i, s] of [ada, bola].entries()) {
     await put('students', { _id: s, Firstname: `S${i}`, Lastname: 'X', studentId: `S${i}`, phone: `P${i}`, email: `s${i}@test.io` });
     await put('courseregistrations', { student: s, offering, status: 'registered' });
   }
+  const admin = await m('admin').create({ tenant: school._id, name: 'School Admin', email: 'admin@test.io', password: 'test-password', role: 'admin' });
   const sign = (id, role) => jwt.sign({ id: String(id), role, tenantId: school.id }, secret);
-  const who = { lecturer: sign(lecturer, 'lecturer'), stranger: sign(stranger, 'lecturer'), ada: sign(ada, 'student'), bola: sign(bola, 'student') };
+  const who = {
+    lecturer: sign(lecturer, 'lecturer'),
+    examOfficer: sign(examOfficer, 'exam_officer'),
+    stranger: sign(stranger, 'lecturer'),
+    admin: sign(admin._id, 'admin'),
+    ada: sign(ada, 'student'),
+    bola: sign(bola, 'student')
+  };
   const call = async (as, method, url, body) => {
     const res = await fetch(`http://127.0.0.1:${port}/api${url}`, { method, body: body && JSON.stringify(body), headers: { 'Content-Type': 'application/json', 'X-Tenant-Slug': 'bethel', Authorization: `Bearer ${who[as]}` } });
     return { status: res.status, ...(await res.json()) };
@@ -38,13 +46,14 @@ test('online examination end to end', { skip: !base && 'TEST_MONGODB_URI not set
   const { exam } = await call('lecturer', 'POST', '/exams', { offering: String(offering), title: 'Test', startsAt: new Date(Date.now() - 1000), endsAt: new Date(Date.now() + 3600000), durationMinutes: 30, maxScore: 1, status: 'draft' });
   const questions = [{ type: 'choice', prompt: '2 + 2?', options: ['3', '4'], correct: 1, marks: 3 }, { type: 'text', prompt: 'Explain', marks: 5 }];
 
-  await t.test('only the course lecturer writes questions, and they stay secret', async () => {
-    assert.equal((await call('stranger', 'PUT', `/exams/${exam._id}/questions`, { questions })).status, 403);
+  await t.test('only the exam officer manages questions, and answers stay secret', async () => {
+    assert.equal((await call('lecturer', 'PUT', `/exams/${exam._id}/questions`, { questions })).status, 403);
+    assert.equal((await call('admin', 'GET', `/exams/${exam._id}/questions`)).status, 403);
     assert.equal((await call('ada', 'GET', `/exams/${exam._id}/questions`)).status, 403);
-    assert.equal((await call('lecturer', 'PUT', `/exams/${exam._id}/questions`, { questions: [{ ...questions[0], correct: -1 }] })).status, 400);
-    assert.equal((await call('lecturer', 'PUT', `/exams/${exam._id}/questions`, { questions })).maxScore, 8);
+    assert.equal((await call('examOfficer', 'PUT', `/exams/${exam._id}/questions`, { questions: [{ ...questions[0], correct: -1 }] })).status, 400);
+    assert.equal((await call('examOfficer', 'PUT', `/exams/${exam._id}/questions`, { questions })).maxScore, 8);
     assert.equal((await call('ada', 'POST', `/exams/${exam._id}/attempts`)).status, 404, 'draft exams cannot be started');
-    await call('lecturer', 'PATCH', `/exams/${exam._id}`, { status: 'published' });
+    await call('examOfficer', 'PATCH', `/exams/${exam._id}`, { status: 'published' });
     const listed = await call('ada', 'GET', '/exams');
     assert.equal(listed.exams[0].questions, undefined);
   });
@@ -61,16 +70,33 @@ test('online examination end to end', { skip: !base && 'TEST_MONGODB_URI not set
     assert.equal((await call('ada', 'POST', `/exams/attempts/${attempt._id}/submit`, { answers: { [ids[0]]: 1, [ids[1]]: 'Because' } })).status, 200);
     assert.equal((await call('ada', 'POST', `/exams/attempts/${attempt._id}/submit`, { answers: {} })).status, 409);
     assert.equal((await call('ada', 'POST', `/exams/${exam._id}/attempts`)).status, 409);
-    assert.equal((await call('lecturer', 'PUT', `/exams/${exam._id}/questions`, { questions })).status, 409, 'locked once sat');
+    assert.equal((await call('examOfficer', 'PUT', `/exams/${exam._id}/questions`, { questions })).status, 409, 'locked once sat');
   });
 
   await t.test('written answers are marked, then the score waits for approval', async () => {
-    const [row] = (await call('lecturer', 'GET', `/exams/${exam._id}/marking`)).attempts;
+    assert.equal((await call('lecturer', 'GET', `/exams/${exam._id}/marking`)).status, 403);
+    assert.equal((await call('admin', 'GET', `/exams/${exam._id}/marking`)).status, 403);
+    assert.equal((await call('lecturer', 'GET', '/exams/attempts')).status, 403);
+    assert.equal((await call('admin', 'GET', '/exams/attempts')).status, 403);
+    const [row] = (await call('examOfficer', 'GET', `/exams/${exam._id}/marking`)).attempts;
     assert.equal(row.score, null);
-    assert.equal((await call('lecturer', 'POST', `/exams/attempts/${row._id}/mark`, { marks: { [ids[1]]: 9 } })).status, 400);
-    assert.equal((await call('lecturer', 'POST', `/exams/attempts/${row._id}/mark`, { marks: { [ids[1]]: 4 } })).score, 7);
+    assert.equal(row.questions[0].correct, true);
+    assert.equal(row.questions[0].earned, 3);
+    assert.equal((await call('admin', 'POST', `/exams/attempts/${row._id}/mark`, { marks: { [ids[1]]: 4 } })).status, 403);
+    assert.equal((await call('examOfficer', 'POST', `/exams/attempts/${row._id}/mark`, { marks: { [ids[1]]: 9 } })).status, 400);
+    assert.equal((await call('examOfficer', 'POST', `/exams/attempts/${row._id}/mark`, { marks: { [ids[1]]: 4 } })).score, 7);
     const result = await m('exam-result').findOne({ student: ada });
-    assert.deepEqual([result.score, result.published], [7, false]);
+    assert.deepEqual([result.score, result.published, result.approvalStatus], [7, false, 'draft']);
+    assert.equal((await call('admin', 'POST', '/exams/results', { exam: exam.id, attempt: result.attempt, student: ada, score: 7 })).status, 403);
+    assert.deepEqual((await call('ada', 'GET', '/exams/results/published')).results, []);
+    assert.equal((await call('examOfficer', 'POST', '/desk/results/approve', { results: [{ id: result.id, score: 7 }] })).status, 403);
+    assert.equal((await call('examOfficer', 'POST', '/exams/results/submit-for-approval', { exam: exam.id })).submitted, 1);
+    assert.equal((await call('examOfficer', 'GET', '/desk/results/pending')).status, 403);
+    const pending = await call('admin', 'GET', '/desk/results/pending');
+    assert.equal(pending.results.length, 1);
+    const approved = await call('admin', 'POST', '/desk/results/approve', { results: [{ id: result.id, score: 7 }] });
+    assert.equal(approved.approved, 1);
+    assert.deepEqual((await call('ada', 'GET', '/exams/results/published')).results.map(item => item.score), [7]);
   });
 
   await t.test('time running out submits what was saved', async () => {

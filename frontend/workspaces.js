@@ -19,10 +19,7 @@
     students: [],
     exams: [],
     visits: [],
-    assets: [],
-    examAttempts: [],
-    examAttemptsPage: 1,
-    examAttemptsPagination: null
+    assets: []
   };
 
   const adminRoles = ['admin', 'superadmin'];
@@ -87,7 +84,7 @@
       if (['staff', 'teacher', 'administrator'].includes(role())) items.push({ route: 'support', icon: '✉', label: 'Support inbox' });
       if (['lecturer', 'teacher', 'staff'].includes(role())) items.push({ route: 'teaching', icon: '◫', label: 'My courses' });
       if (role() === 'registrar') items.push({ route: 'applications', icon: '▧', label: 'Admissions' }, { route: 'academics', icon: '◷', label: 'Registrations' }, { route: 'results', icon: '▤', label: 'Transcripts' });
-      if (role() === 'exam_officer') items.push({ route: 'approvals', icon: '✓', label: 'Result approval' }, { route: 'results', icon: '▤', label: 'Transcripts' });
+      if (role() === 'exam_officer') items.push({ route: 'results', icon: '▤', label: 'Transcripts' });
       if (role() === 'finance') items.push({ route: 'finance-overview', icon: '◫', label: 'Overview' });
       if (role() === 'finance') items.push({ route: 'payments', icon: '₦', label: 'Finance' });
       items.push({ route: 'profile', icon: '⚙', label: 'Account' });
@@ -648,45 +645,44 @@
     async function renderExams() {
       if (!requireAnyUser()) return;
       const staff = isAcademicStaff();
+      const examiner = role() === 'exam_officer';
       const content = `<div class="welcome-row"><div><div class="eyebrow">Assessment</div><h2>Examinations and results</h2><p>Exam access follows approved course registration. Attempts are limited to the published schedule.</p></div><button class="btn btn-outline" data-refresh-exams>Refresh</button></div>
         ${staff ? `<section class="panel"><div class="panel-header"><h3>Create examination</h3></div><div class="panel-body"><form id="exam-create-form"><div class="form-grid">${selectField('Course offering', 'offering', optionRows(state.offerings, '_id', item => `${item.course?.name || 'Course'} — ${item.academicSession?.name || ''}`), true)}${field('Title', 'title', { required: true })}${field('Start', 'startsAt', { type: 'datetime-local', required: true })}${field('End', 'endsAt', { type: 'datetime-local', required: true })}${field('Duration (minutes)', 'durationMinutes', { type: 'number', min: 1, required: true })}${field('Maximum score', 'maxScore', { type: 'number', min: 1, required: true })}${selectField('Status', 'status', ['draft','published','closed'].map(value => ({ value, label: value })), true)}${field('Instructions', 'instructions', { textarea: true, full: true })}</div><div class="form-actions"><button class="btn btn-primary" type="submit">Create exam</button></div></form></div></section>
-        <section class="panel" style="margin-top:16px"><div class="panel-header"><h3>Exam attempts</h3></div><div id="exam-attempt-list" class="table-wrap"><div class="skeleton"></div></div></section>
-        <section class="panel" style="margin-top:16px"><div class="panel-header"><h3>Publish a result</h3></div><div class="panel-body"><p>Select a submitted attempt above to fill its exam and student identifiers, or enter them manually.</p><form id="exam-result-form"><div class="form-grid">${field('Exam ID', 'exam', { required: true })}${field('Attempt ID', 'attempt', { required: true })}${field('Student ID', 'student', { required: true })}${field('Score', 'score', { type: 'number', min: 0, required: true })}</div><div class="form-actions"><button class="btn btn-primary" type="submit">Publish result</button></div></form></div></section>` : ''}
+        ${examiner ? '<p class="muted">Select an exam to review each student attempt, inspect the question paper, and submit completed marks for administrator approval.</p>' : ''}` : ''}
         <div class="dashboard-grid" style="margin-top:16px"><section class="panel"><div class="panel-header"><h3>Examinations</h3></div><div id="exam-list" class="table-wrap"><div class="skeleton"></div></div></section><section class="panel"><div class="panel-header"><h3>Published results</h3></div><div id="result-list" class="table-wrap"><div class="skeleton"></div></div></section></div>`;
       page('Examinations', 'Schedules and results', content);
       await loadExams();
     }
 
     async function loadExams() {
-      const [exams, results, offerings, attempts] = await Promise.allSettled([
+      const examiner = role() === 'exam_officer';
+      const staff = isAcademicStaff();
+      const [exams, results, offerings] = await Promise.allSettled([
         SchoolApi.request('/exams'),
         SchoolApi.request('/exams/results/published'),
-        isAcademicStaff() ? SchoolApi.request('/academics/offerings') : Promise.resolve({ offerings: [] }),
-        isAcademicStaff() ? SchoolApi.request(`/exams/attempts?page=${state.examAttemptsPage}&limit=50`) : Promise.resolve({ attempts: [] })
+        isAcademicStaff() ? SchoolApi.request('/academics/offerings') : Promise.resolve({ offerings: [] })
       ]);
       state.offerings = offerings.status === 'fulfilled' ? offerings.value.offerings || [] : [];
       const examTarget = document.getElementById('exam-list');
       const resultTarget = document.getElementById('result-list');
-      const attemptTarget = document.getElementById('exam-attempt-list');
       if (examTarget) examTarget.innerHTML = exams.status === 'rejected' ? alertBox(exams.reason.message, true) : exams.value.exams?.length ? `<table><thead><tr><th>Exam</th><th>Course</th><th>Schedule</th><th>Score</th><th>Status</th><th>Action</th></tr></thead><tbody>${exams.value.exams.map(item => {
         const start = new Date(item.startsAt).getTime();
         const end = new Date(item.endsAt).getTime();
         const now = Date.now();
-        const action = role() !== 'student' ? `<button class="btn btn-sm btn-primary" data-xp-edit="${h(item._id)}">Questions</button> <button class="btn btn-sm btn-outline" data-xp-marking="${h(item._id)}">Marking</button> ${item.status === 'published' ? `<button class="btn btn-sm btn-outline" data-xp-status="closed" data-id="${h(item._id)}">Close</button>` : `<button class="btn btn-sm btn-secondary" data-xp-status="published" data-id="${h(item._id)}">Publish</button>`}` : now < start
+        const action = examiner
+          ? `<button class="btn btn-sm btn-primary" data-xp-edit="${h(item._id)}">Questions</button> <button class="btn btn-sm btn-outline" data-xp-marking="${h(item._id)}">Review &amp; mark</button>`
+            + (item.status === 'published' ? ` <button class="btn btn-sm btn-outline" data-xp-status="closed" data-id="${h(item._id)}">Close</button>` : ` <button class="btn btn-sm btn-secondary" data-xp-status="published" data-id="${h(item._id)}">Publish exam</button>`)
+          : staff
+            ? (item.status === 'published' ? `<button class="btn btn-sm btn-outline" data-xp-status="closed" data-id="${h(item._id)}">Close</button>` : `<button class="btn btn-sm btn-secondary" data-xp-status="published" data-id="${h(item._id)}">Publish exam</button>`)
+            : now < start
           ? `<span class="muted">Opens ${h(new Date(item.startsAt).toLocaleString())}</span>`
           : now > end
             ? `<span class="muted">Window closed</span>`
             : `<button class="btn btn-sm btn-primary" data-xp-take="${h(item._id)}">Start / continue</button>`;
-        return `<tr><td>${h(item.title)}</td><td>${h(item.offering?.course?.name || '-')}</td><td>${h(item.startsAt ? new Date(item.startsAt).toLocaleString() : '-')} - ${h(item.endsAt ? new Date(item.endsAt).toLocaleString() : '-')}</td><td>${h(item.maxScore)}</td><td>${status(item.status)}</td><td>${action}</td></tr>`;
+        const title = examiner ? `<button class="link-button" data-xp-marking="${h(item._id)}">${h(item.title)}</button>` : h(item.title);
+        return `<tr><td>${title}</td><td>${h(item.offering?.course?.name || '-')}</td><td>${h(item.startsAt ? new Date(item.startsAt).toLocaleString() : '-')} - ${h(item.endsAt ? new Date(item.endsAt).toLocaleString() : '-')}</td><td>${h(item.maxScore)}</td><td>${status(item.status)}</td><td>${action}</td></tr>`;
       }).join('')}</tbody></table>` : emptyTable([], role() === 'student' ? 'No published exams for your approved course registrations.' : 'No exams available.');
       if (resultTarget) resultTarget.innerHTML = results.status === 'rejected' ? alertBox(results.reason.message, true) : results.value.results?.length ? `<table><thead><tr><th>Exam</th><th>Student</th><th>Score</th><th>Published</th></tr></thead><tbody>${results.value.results.map(item => `<tr><td>${h(item.exam?.title || '-')}</td><td>${h(`${item.student?.Firstname || ''} ${item.student?.Lastname || ''}`.trim())}</td><td>${h(item.score)}</td><td>${h(item.publishedAt ? new Date(item.publishedAt).toLocaleDateString() : '-')}</td></tr>`).join('')}</tbody></table>` : emptyTable([], 'No published results.');
-      if (attemptTarget) {
-        state.examAttempts = attempts.status === 'fulfilled' ? attempts.value.attempts || [] : [];
-        state.examAttemptsPagination = attempts.status === 'fulfilled' ? attempts.value.pagination || null : null;
-        attemptTarget.innerHTML = attempts.status === 'rejected' ? alertBox(attempts.reason.message, true) : state.examAttempts.length
-          ? `<table><thead><tr><th>Exam</th><th>Student</th><th>Submitted</th><th>Status</th><th>Actions</th></tr></thead><tbody>${state.examAttempts.map(item => `<tr><td>${h(item.exam?.title || '-')}</td><td>${h(`${item.student?.Firstname || ''} ${item.student?.Lastname || ''}`.trim())}<br>${h(item.student?.studentId || '')}</td><td>${h(item.submittedAt ? new Date(item.submittedAt).toLocaleString() : '-')}</td><td>${status(item.status)}</td><td>${item.status === 'submitted' ? `<button class="btn btn-sm btn-outline" data-view-exam-attempt="${h(item._id)}">View answers</button><button class="btn btn-sm btn-primary" data-use-exam-attempt="${h(item._id)}">Publish result</button>` : '-'}</td></tr>`).join('')}</tbody></table>${state.examAttemptsPagination?.totalPages > 1 ? `<div class="toolbar-actions" style="padding:12px"><button class="btn btn-sm btn-outline" data-attempt-page="${state.examAttemptsPagination.currentPage - 1}" ${state.examAttemptsPagination.hasPrev ? '' : 'disabled'}>Previous</button><span>Page ${h(state.examAttemptsPagination.currentPage)} of ${h(state.examAttemptsPagination.totalPages)}</span><button class="btn btn-sm btn-outline" data-attempt-page="${state.examAttemptsPagination.currentPage + 1}" ${state.examAttemptsPagination.hasNext ? '' : 'disabled'}>Next</button></div>` : ''}`
-          : emptyTable([], 'No exam attempts found.');
-      }
       const select = document.querySelector('#exam-create-form [name="offering"]');
       if (select) select.innerHTML = `<option value="">Choose course offering</option>${optionRows(state.offerings, '_id', item => `${item.course?.name || 'Course'} — ${item.academicSession?.name || ''}`).map(item => `<option value="${h(item.value)}">${h(item.label)}</option>`).join('')}`;
     }
@@ -1041,7 +1037,7 @@
         case 'visit': return renderVisit();
         case 'support': return isSignedIn(['student', 'admin', 'staff', 'teacher', 'administrator']) && window.EdvoraDesk.support(page);
         case 'results': return isSignedIn(['student', 'admin', 'registrar', 'exam_officer']) && window.EdvoraDesk.results(page);
-        case 'approvals': return isSignedIn(['admin', 'exam_officer']) && window.EdvoraDesk.approvals(page);
+        case 'approvals': return isSignedIn(['admin']) && window.EdvoraDesk.approvals(page);
         case 'teaching': return isSignedIn(['lecturer', 'teacher', 'staff']) && window.EdvoraDesk.teaching(page);
         case 'finance-overview': return isSignedIn(['finance', 'admin']) && window.EdvoraDesk.finance(page);
         case 'register': return renderPublicStudentRegistration();
@@ -1096,12 +1092,6 @@
         return;
       }
       if (event.target.closest('[data-refresh-exams]')) return loadExams();
-      const attemptPage = event.target.closest('[data-attempt-page]');
-      if (attemptPage && !attemptPage.disabled) {
-        state.examAttemptsPage = Number(attemptPage.dataset.attemptPage);
-        await loadExams();
-        return;
-      }
       if (event.target.closest('[data-refresh-invoices]')) return loadInvoices();
       if (event.target.closest('[data-refresh-requests]')) return loadRequests();
       if (event.target.closest('[data-refresh-reports]')) return loadReports();
@@ -1214,34 +1204,6 @@
         } catch (error) {
           SchoolApp.toast(error.message, 'error');
         }
-        return;
-      }
-      const viewExamAttempt = event.target.closest('[data-view-exam-attempt]');
-      if (viewExamAttempt) {
-        try {
-          const data = await SchoolApi.request(`/exams/attempts/${encodeURIComponent(viewExamAttempt.dataset.viewExamAttempt)}`);
-          const answers = JSON.stringify(data.attempt.answers || {}, null, 2);
-          openFormModal('Submitted exam answers', 'exam-attempt-answers', `<p><strong>${h(data.attempt.exam?.title || 'Exam')}</strong> · ${h(`${data.attempt.student?.Firstname || ''} ${data.attempt.student?.Lastname || ''}`.trim())}</p><pre class="code-block">${h(answers)}</pre>`, {}, null);
-          document.querySelector('#exam-attempt-answers')?.closest('.modal')?.querySelector('.modal-footer')?.remove();
-        } catch (error) {
-          SchoolApp.toast(error.message, 'error');
-        }
-        return;
-      }
-      const useExamAttempt = event.target.closest('[data-use-exam-attempt]');
-      if (useExamAttempt) {
-        const attempt = state.examAttempts.find(item => String(item._id) === String(useExamAttempt.dataset.useExamAttempt));
-        const form = document.getElementById('exam-result-form');
-        if (!attempt || !form || attempt.status !== 'submitted') {
-          SchoolApp.toast('Submitted attempt is no longer available. Refresh and try again.', 'error');
-          return;
-        }
-        form.elements.exam.value = attempt.exam?._id || attempt.exam || '';
-        form.elements.attempt.value = attempt._id;
-        form.elements.student.value = attempt.student?._id || attempt.student || '';
-        form.elements.score.max = attempt.exam?.maxScore ?? '';
-        form.scrollIntoView({ behavior: 'smooth', block: 'center' });
-        SchoolApp.toast('Attempt selected. Enter the score to publish its result.');
         return;
       }
       const grade = event.target.closest('[data-grade-submission]');
@@ -1388,7 +1350,7 @@
         'application-email-lookup',
         'school-settings-form','faculty-create-form','department-create-form','course-create-form','curriculum-course-form','curriculum-course-edit-form','curriculum-seed-form','subject-seed-form',
         'academic-session-form','semester-form','programme-form','academic-offering-form',
-        'assignment-create-form','attendance-form','material-form','exam-create-form','exam-result-form',
+        'assignment-create-form','attendance-form','material-form','exam-create-form',
         'invoice-create-form','faculty-edit-form','department-edit-form','course-edit-form','department-course-form',
         'student-edit-form','staff-edit-form','staff-student-edit-form','grade-submission-form',
         'invoice-payment-form','tenant-subscription-form'
@@ -1585,12 +1547,6 @@
           data.endsAt = new Date(data.endsAt).toISOString();
           await SchoolApi.request('/exams', { method: 'POST', body: JSON.stringify(data) });
           SchoolApp.toast('Examination created');
-          form.reset();
-          await loadExams();
-        } else if (id === 'exam-result-form') {
-          data.score = Number(data.score);
-          await SchoolApi.request('/exams/results', { method: 'POST', body: JSON.stringify(data) });
-          SchoolApp.toast(role() === 'admin' ? 'Result published' : 'Result sent for approval');
           form.reset();
           await loadExams();
         } else if (id === 'invoice-create-form') {

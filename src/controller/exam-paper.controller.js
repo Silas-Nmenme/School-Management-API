@@ -89,8 +89,8 @@ const leftTab = handle(async (req) => {
   return { leftCount: attempt.leftCount };
 });
 
-// Works out the score and, once nothing is left to mark, files the result for approval
-const grade = async (attempt, exam) => {
+// Scores completed attempts and keeps the result as a draft until the exam officer submits it.
+const grade = async (attempt, exam, gradedBy = null) => {
   if (!exam.questions?.length) return;
   let score = 0, waiting = false;
   for (const q of exam.questions) {
@@ -106,7 +106,8 @@ const grade = async (attempt, exam) => {
   const released = await ExamResult.exists({ tenant: attempt.tenant, exam: exam._id, student: attempt.student, published: true });
   if (!released) {
     await ExamResult.findOneAndUpdate({ tenant: attempt.tenant, exam: exam._id, student: attempt.student },
-      { attempt: attempt._id, score, published: false, publishedAt: null }, { upsert: true, setDefaultsOnInsert: true });
+      { attempt: attempt._id, score, approvalStatus: 'draft', published: false, publishedAt: null, gradedBy, approvedBy: null, approvedAt: null },
+      { upsert: true, setDefaultsOnInsert: true });
   }
 };
 
@@ -181,7 +182,6 @@ const marking = handle(async (req) => {
   const attempts = await ExamAttempt.find({ tenant: req.tenantId, exam: exam._id }).populate('student', 'Firstname Lastname studentId');
   // Close any sitting whose time ran out without a submit
   for (const attempt of attempts) if (attempt.status === 'in_progress' && expired(attempt, exam)) await finish(attempt, exam, 'timed_out');
-  const written = (exam.questions || []).filter((q) => q.type === 'text');
   return {
     title: exam.title,
     maxScore: exam.maxScore,
@@ -191,7 +191,31 @@ const marking = handle(async (req) => {
       status: a.status,
       score: a.score,
       leftCount: a.leftCount || 0,
-      written: a.status === 'in_progress' ? [] : written.map((q) => ({ id: q._id, prompt: q.prompt, marks: q.marks, answer: a.answers?.[String(q._id)] || '', given: a.textMarks?.[String(q._id)] ?? null }))
+      questions: a.status === 'in_progress' ? [] : (exam.questions || []).map((q) => {
+        const answer = a.answers?.[String(q._id)];
+        if (q.type === 'choice') {
+          const selected = answer === undefined || answer === '' ? null : Number(answer);
+          const correct = selected === q.correct;
+          return {
+            id: q._id,
+            type: q.type,
+            prompt: q.prompt,
+            marks: q.marks,
+            answer: selected === null ? '' : q.options?.[selected] || '',
+            correctAnswer: q.options?.[q.correct] || '',
+            correct,
+            earned: correct ? q.marks : 0
+          };
+        }
+        return {
+          id: q._id,
+          type: q.type,
+          prompt: q.prompt,
+          marks: q.marks,
+          answer: answer || '',
+          given: a.textMarks?.[String(q._id)] ?? null
+        };
+      })
     }))
   };
 });
@@ -211,7 +235,7 @@ const mark = handle(async (req) => {
     textMarks[String(q._id)] = Number(value);
   }
   attempt.textMarks = textMarks;
-  await grade(attempt, exam);
+  await grade(attempt, exam, req.auth.id);
   return { score: attempt.score };
 });
 
