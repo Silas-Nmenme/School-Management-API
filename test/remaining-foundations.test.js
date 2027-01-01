@@ -4,9 +4,42 @@ const assert = require('node:assert/strict');
 const FileAsset = require('../src/models/file-asset.schema');
 const Invoice = require('../src/models/invoice.schema');
 const Payment = require('../src/models/payment.schema');
+const { PlanTransfer } = require('../src/models/platform.schema');
 const Exam = require('../src/models/exam.schema');
 const ExamAttempt = require('../src/models/exam-attempt.schema');
 const ExamResult = require('../src/models/exam-result.schema');
+
+test('payment transfer indexes retain invoice lookups without duplicate key patterns', () => {
+  const indexes = Payment.schema.indexes();
+  const keyPatterns = indexes.map(([fields]) => JSON.stringify(fields));
+  assert.equal(new Set(keyPatterns).size, keyPatterns.length);
+
+  const transferIndex = indexes.find(([fields]) =>
+    fields.invoice === 1 &&
+    fields.provider === 1 &&
+    fields.status === 1
+  );
+  assert.ok(transferIndex);
+  assert.equal(transferIndex[1].unique, true);
+  assert.deepEqual(transferIndex[1].partialFilterExpression, {
+    provider: 'bank_transfer',
+    status: 'pending'
+  });
+});
+
+test('plan transfer indexes retain tenant lookups without duplicate key patterns', () => {
+  const indexes = PlanTransfer.schema.indexes();
+  const keyPatterns = indexes.map(([fields]) => JSON.stringify(fields));
+  assert.equal(new Set(keyPatterns).size, keyPatterns.length);
+
+  const pendingIndex = indexes.find(([fields]) =>
+    fields.tenant === 1 &&
+    fields.status === 1
+  );
+  assert.ok(pendingIndex);
+  assert.equal(pendingIndex[1].unique, true);
+  assert.deepEqual(pendingIndex[1].partialFilterExpression, { status: 'pending' });
+});
 
 test('file assets are unique per tenant and storage key', () => {
   const index = FileAsset.schema.indexes()

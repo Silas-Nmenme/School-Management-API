@@ -24,6 +24,6 @@ const paymentSchema = new mongoose.Schema({
 paymentSchema.index({ tenant: 1, provider: 1, providerReference: 1 }, { unique: true });
 
 // Only one transfer can wait for confirmation on an invoice at a time
-paymentSchema.index({ invoice: 1 }, { unique: true, partialFilterExpression: { provider: 'bank_transfer', status: 'pending' } });
+paymentSchema.index({ invoice: 1, provider: 1, status: 1 }, { unique: true, partialFilterExpression: { provider: 'bank_transfer', status: 'pending' } });
 
 module.exports = mongoose.model('Payment', paymentSchema);

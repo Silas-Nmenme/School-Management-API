@@ -63,7 +63,7 @@ const planTransfer = new Schema({
   status: { type: String, enum: ['pending', 'confirmed', 'rejected'], default: 'pending' },
   rejectionReason: String
 }, opts);
-planTransfer.index({ tenant: 1 }, { unique: true, partialFilterExpression: { status: 'pending' } });
+planTransfer.index({ tenant: 1, status: 1 }, { unique: true, partialFilterExpression: { status: 'pending' } });
 
 const platformSetting = new Schema({
   key: { type: String, unique: true, default: 'main' },
