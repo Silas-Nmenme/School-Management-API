@@ -20,6 +20,15 @@
             <input class="form-control" id="name" name="name" required>
           </div>
           <div class="col-md-6">
+            <label class="form-label" for="schoolType">School type</label>
+            <select class="form-select" id="schoolType" name="schoolType" required>
+              <option value="">Select school type</option>
+              <option>Primary school</option>
+              <option>Secondary school</option>
+              <option>University</option>
+            </select>
+          </div>
+          <div class="col-md-6">
             <label class="form-label" for="slug">School identifier</label>
             <input class="form-control" id="slug" name="requestedSlug" pattern="[a-z0-9-]+" placeholder="greenfield-college" required>
           </div>

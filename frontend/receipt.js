@@ -2,7 +2,7 @@
   'use strict';
   const h = (v) => String(v ?? '-').replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
   const day = (v) => v ? new Date(v).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) : '-';
-  const groups = { Records: ['people', 'applications', 'catalogue', 'files'], Academic: ['academics', 'lms', 'library', 'exams'], Finance: ['payments'], Support: ['requests', 'support', 'contact', 'visit'], Administration: ['setup', 'settings', 'reports', 'profile'] };
+  const groups = { Records: ['people', 'applications', 'catalogue', 'files'], Academic: ['academics', 'lms', 'announcements', 'library', 'exams'], Finance: ['payments'], Support: ['requests', 'support', 'contact', 'visit'], Administration: ['setup', 'settings', 'reports', 'profile'] };
 
   function groupNav(items) {
     const grouped = Object.values(groups).flat();
@@ -72,7 +72,7 @@
   }, true);
 
   const options = {
-    schoolType: ['Nursery/Primary', 'Secondary', 'Primary and Secondary', 'Polytechnic', 'College', 'University', 'Training centre'],
+    schoolType: ['Primary school', 'Secondary school', 'University'],
     ownership: ['Private', 'Public', 'Faith-based'],
     studentPopulation: ['1-100', '101-500', '501-2000', 'Over 2000']
   };

@@ -25,8 +25,11 @@ const adminOnly = [isAuthenticated, requireRole('admin', 'superadmin')];
 const academicAdmin = [isAuthenticated, requireRole('admin', 'superadmin', 'staff', 'teacher')];
 const academicViewer = [isAuthenticated, requireRole('admin', 'superadmin', 'staff', 'teacher', 'lecturer', 'student', 'registrar', 'exam_officer')];
 const courseViewer = [...academicViewer, requireTenant];
+const schoolSubjects = require('../controller/school-subjects.controller');
 
 router.get('/courses', ...courseViewer, listCurriculumCourses);
+router.get('/subjects', ...courseViewer, schoolSubjects.listSubjects);
+router.post('/seed-subjects', ...adminOnly, requireTenant, requireActiveSubscription, schoolSubjects.seedSubjects);
 router.post('/courses', ...adminOnly, requireTenant, requireActiveSubscription, requireResourceLimit('courses'), createCurriculumCourse);
 router.put('/courses/:courseId', ...adminOnly, requireTenant, requireActiveSubscription, updateCurriculumCourse);
 router.patch('/courses/:courseId/deactivate', ...adminOnly, requireTenant, requireActiveSubscription, deactivateCurriculumCourse);

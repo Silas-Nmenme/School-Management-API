@@ -35,15 +35,20 @@
   async function notifications() {
     if (SchoolApp.getRole() !== 'student') return;
     try {
-      const { items, unread } = await api('/tools/notifications');
-      if (!items.length) return;
-      panel('tl-notes', unread ? `Notifications (${unread} new)` : 'Notifications', items.map((n) => `<p>${n.readAt ? '' : '● '}<strong>${h(n.title)}</strong> <span class="muted">${new Date(n.createdAt).toLocaleString('en-GB')}</span><br>${h(n.body)}</p>`).join('') + (unread ? '<button class="btn btn-sm btn-outline" data-tl-read>Mark all as read</button>' : ''));
-    } catch (_) { /* the dashboard works without notices */ }
+      const { unread } = await api('/tools/notifications');
+      SchoolApp.updateNotificationCount(unread);
+    } catch (error) {
+      SchoolApp.toast(error.message, 'error');
+    }
   }
 
   document.addEventListener('click', async (event) => {
-    if (!event.target.closest('[data-tl-read]')) return;
-    try { await api('/tools/notifications/read', {}); await notifications(); } catch (error) { say(error.message, 'error'); }
+    if (event.target.closest('[data-announcements-read]')) {
+      try {
+        await SchoolApi.request('/tools/notifications/read', { method: 'POST', body: '{}' });
+        await SchoolWorkspaces.render('announcements');
+      } catch (error) { say(error.message, 'error'); }
+    }
   });
 
   document.addEventListener('submit', async (event) => {

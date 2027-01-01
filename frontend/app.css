@@ -162,6 +162,13 @@ h1, h2, h3, h4 { font-family: "Manrope", sans-serif; margin-top: 0; }
 .nav-item:hover { background: rgba(255,255,255,.07); color: white; }
 .nav-item.active { background: var(--brand); color: white; }
 .nav-icon { width: 22px; text-align: center; opacity: .9; }
+.nav-badge { margin-left: auto; min-width: 20px; height: 20px; padding: 0 6px; border-radius: 10px; display: inline-flex; align-items: center; justify-content: center; background: var(--danger); color: white; font-size: 11px; line-height: 1; }
+.nav-badge[hidden] { display: none; }
+.announcement-item { padding: 14px 0; border-bottom: 1px solid var(--border); }
+.announcement-item:last-child { border-bottom: 0; }
+.announcement-item > div { display: flex; justify-content: space-between; gap: 16px; }
+.announcement-item p { margin: 8px 0 0; white-space: pre-wrap; }
+.assignment-instructions { white-space: pre-wrap; padding: 12px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--canvas); }
 .sidebar-footer { margin-top: auto; border-top: 1px solid rgba(255,255,255,.08); padding-top: 14px; }
 .profile-chip { display: flex; align-items: center; gap: 10px; padding: 8px; }
 .profile-chip .avatar { background: rgba(255,255,255,.12); color: white; }

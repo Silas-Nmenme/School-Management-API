@@ -103,9 +103,8 @@
     },
     // School administrator side
     async helpdesk() {
-      const [t, a] = await Promise.all([api(`/helpdesk/tickets?page=${page('mine')}`), api(`/helpdesk/announcements?page=${page('news')}`)]);
-      return panel('Announcements', (a.items.map((x) => `<h4>${h(x.title)} <span class="muted">${day(x.createdAt)}</span></h4><p style="white-space:pre-wrap">${h(x.body)}</p>`).join('') || '<p class="muted">No announcements yet.</p>') + pager(a, 'news'))
-        + panel('Ask the platform for help', form('new-ticket', field('Subject', 'subject', 'maxlength="150" required') + area('Message', 'message'), 'Send ticket'))
+      const t = await api(`/helpdesk/tickets?page=${page('mine')}`);
+      return panel('Ask the platform for help', form('new-ticket', field('Subject', 'subject', 'maxlength="150" required') + area('Message', 'message'), 'Send ticket'))
         + t.items.map((x) => panel(`${x.subject} (${x.status.replace('_', ' ')})`, thread(x) + (x.status === 'closed' ? '' : form('school-reply', area('Reply', 'message'), 'Send reply', `data-id="${h(x._id)}"`)))).join('') + pager(t, 'mine');
     }
   };
@@ -119,7 +118,8 @@
     const tab = isHelp ? 'helpdesk' : Object.hasOwn(views, requested) && requested !== 'helpdesk' ? requested : 'charts';
     const nav = isHelp ? '' : `<div class="toolbar-actions" style="margin-bottom:16px">${[['charts', 'Charts'], ['billing', 'Plans and billing'], ['tickets', 'Tickets'], ['announcements', 'Announcements'], ['audit', 'Audit log']].map(([k, l]) => `<a class="btn btn-sm ${k === tab ? 'btn-primary' : 'btn-outline'}" href="#/console?tab=${k}">${l}</a>`).join('')}</div>`;
     const items = isHelp ? [{ route: 'admin', icon: '◫', label: 'Overview' }] : [{ route: 'platform', icon: '◎', label: 'Schools' }];
-    document.getElementById('app').innerHTML = SchoolApp.shell(isHelp ? 'Help and announcements' : 'Platform administration', isHelp ? 'School administrator' : 'Super administrator', items, isHelp ? 'Administrator' : 'Super administrator', `${nav}<div id="sa-view"><div class="skeleton"></div></div>`);
+    if (isHelp) items.push({ route: 'announcements', icon: '▣', label: 'Announcements' });
+    document.getElementById('app').innerHTML = SchoolApp.shell(isHelp ? 'Platform help' : 'Platform administration', isHelp ? 'School administrator' : 'Super administrator', items, isHelp ? 'Administrator' : 'Super administrator', `${nav}<div id="sa-view"><div class="skeleton"></div></div>`);
     const mine = ++version;
     let html;
     try { html = await views[tab](); } catch (error) { html = `<div class="platform-alert" role="alert">${h(error.message)}</div>`; }

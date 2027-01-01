@@ -4,7 +4,7 @@
   const app = document.getElementById('app');
   const routes = new Set([
     'home', 'school-register', 'login', 'register', 'reset', 'track', 'change-password',
-    'platform', 'admin', 'staff', 'student', 'academics', 'lms', 'library', 'exams', 'payments', 'applications',
+    'platform', 'admin', 'staff', 'student', 'academics', 'lms', 'library', 'announcements', 'exams', 'payments', 'applications',
     'console', 'helpdesk', 'billing', 'setup', 'people', 'catalogue', 'requests', 'settings', 'reports', 'profile', 'contact', 'visit', 'support', 'files', 'teaching', 'finance-overview', 'results', 'approvals'
   ]);
 
@@ -172,7 +172,7 @@
     const name = localStorage.getItem('userEmail') || roleLabel || 'Account';
     return `<aside class="sidebar" id="sidebar">
       <a class="brand" href="${brandHref()}">${role !== 'superadmin' && state.tenant?.logoUrl ? `<img src="${escapeHtml(state.tenant.logoUrl)}" alt="" width="36" height="36" style="object-fit:contain">` : `<span class="brand-mark">${escapeHtml((brandName()).slice(0, 1).toUpperCase())}</span>`}<span>${escapeHtml(brandName())}</span></a>
-      <nav class="sidebar-nav">${window.EdvoraReceipt.groupNav(items).map(item => item.heading ? `<small class="nav-heading">${item.heading}</small>` : `<button class="nav-item ${currentHash() === item.route ? 'active' : ''}" data-route="${item.route}"><span class="nav-icon">${item.icon}</span><span>${escapeHtml(item.label)}</span></button>`).join('')}</nav>
+      <nav class="sidebar-nav">${window.EdvoraReceipt.groupNav(items).map(item => item.heading ? `<small class="nav-heading">${item.heading}</small>` : `<button class="nav-item ${currentHash() === item.route ? 'active' : ''}" data-route="${item.route}"><span class="nav-icon">${item.icon}</span><span>${escapeHtml(item.label)}</span>${item.route === 'announcements' && role === 'student' ? '<span class="nav-badge" data-notification-badge hidden></span>' : ''}</button>`).join('')}</nav>
       <div class="sidebar-footer"><div class="profile-chip"><div class="avatar">${escapeHtml((roleLabel || role || 'U').slice(0, 1).toUpperCase())}</div><div><strong>${escapeHtml(name)}</strong><span>${escapeHtml(roleLabel || role || 'User')}</span></div></div></div>
     </aside><div class="mobile-overlay" id="mobile-overlay"></div>`;
   }
@@ -490,6 +490,7 @@
       { route: 'applications', icon: '▧', label: 'Applications' },
       { route: 'academics', icon: '◷', label: 'Academics' },
       { route: 'lms', icon: '▤', label: 'Learning' },
+      { route: 'announcements', icon: '▣', label: 'Announcements' },
       { route: 'exams', icon: '◈', label: 'Examinations' },
       { route: 'files', icon: '↥', label: 'Files' },
       { route: 'payments', icon: '₦', label: 'Finance' },
@@ -551,6 +552,7 @@
       { route: 'student', icon: '◫', label: 'Overview' },
       { route: 'academics', icon: '◷', label: 'Courses' },
       { route: 'lms', icon: '▤', label: 'Learning' },
+      { route: 'announcements', icon: '▣', label: 'Announcements' },
       { route: 'exams', icon: '◈', label: 'Examinations' },
       { route: 'results', icon: '✓', label: 'Results' },
       { route: 'files', icon: '↥', label: 'Files' },
@@ -803,6 +805,7 @@
       case 'applications': renderApplications(); break;
       case 'academics':
       case 'lms':
+      case 'announcements':
       case 'library':
       case 'exams':
       case 'payments':
@@ -985,7 +988,16 @@
     }
   });
 
-  window.SchoolApp = { shell, toast, escapeHtml, isAuthenticated, getRole, navigate, currentHash, refreshPlatform: loadPlatform };
+  function updateNotificationCount(unread) {
+    document.querySelectorAll('[data-notification-badge]').forEach(badge => {
+      const count = Number(unread) || 0;
+      badge.textContent = count > 99 ? '99+' : String(count);
+      badge.hidden = count === 0;
+      badge.setAttribute('aria-label', `${count} new notifications`);
+    });
+  }
+
+  window.SchoolApp = { shell, toast, escapeHtml, isAuthenticated, getRole, navigate, currentHash, updateNotificationCount, refreshPlatform: loadPlatform };
   window.addEventListener('hashchange', router);
   router();
 })();

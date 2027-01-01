@@ -83,8 +83,24 @@ const createAssignment = async (req, res) => {
 const listAssignments = async (req, res) => {
   const query = tenantFilter(req);
   if (req.query.offering) query.offering = req.query.offering;
+  if (req.auth.role === 'student') {
+    query.status = 'published';
+    query.offering = {
+      $in: await CourseRegistration.distinct('offering', tenantFilter(req, {
+        student: req.auth.id,
+        status: 'registered'
+      }))
+    };
+  }
   const assignments = await Assignment.find(query)
-    .populate('offering')
+    .populate({
+      path: 'offering',
+      populate: [
+        { path: 'course', select: 'courseId name description' },
+        { path: 'academicSession', select: 'name code' },
+        { path: 'semester', select: 'name code' }
+      ]
+    })
     .sort({ dueAt: 1 });
   res.status(200).json({ success: true, assignments });
 };

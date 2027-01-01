@@ -13,6 +13,10 @@ test('school registration form is usable', async ({ page }) => {
   await page.goto('/#/school-register');
   await expect(page.getByRole('heading', { name: 'Register a school' })).toBeVisible();
   await expect(page.locator('#school-register-form')).toBeVisible();
+  const schoolType = page.locator('#school-register-form [name="schoolType"]');
+  await expect(schoolType).toContainText('Primary school');
+  await expect(schoolType).toContainText('Secondary school');
+  await expect(schoolType).toContainText('University');
   const slug = page.locator('#requestedSlug');
   await slug.fill('greenfield-college');
   expect(await slug.evaluate(input => input.validity.patternMismatch)).toBe(false);

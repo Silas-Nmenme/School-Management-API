@@ -10,6 +10,8 @@ const Application = require('../models/application.schema');
 const { resolveAdmissionProgramme, createProgramme } = require('../services/admission-programme');
 const { completeSeededCourses } = require('../services/seeded-courses');
 
+const COURSE_LEVELS = ['100L', '200L', '300L', '400L', '500L', '600L'];
+
 const titles = {
   1: [['Introduction to {d} I', 'Foundations of {d}', 'Study and Communication Skills for {d}'], ['Introduction to {d} II', 'Quantitative Methods for {d}', 'Practical Skills in {d} I']],
   2: [['Principles of {d} I', 'Methods in {d}', 'Practical Skills in {d} II'], ['Principles of {d} II', 'Data Analysis for {d}', 'Ethics in {d}']],
@@ -35,7 +37,7 @@ const ensureCalendar = async (tenant) => {
   return { session, semesters };
 };
 
-const seed = async (req, departments, capacity = 200) => {
+const seed = async (req, departments, capacity = 200, selectedLevels = COURSE_LEVELS) => {
   const tenant = req.tenantId;
   if (!departments.length) throw fail(409, 'Add your departments first (Catalogues page), then run this again');
   const { session, semesters } = await ensureCalendar(tenant);
@@ -55,6 +57,7 @@ const seed = async (req, departments, capacity = 200) => {
     for (const programme of programmes) {
       const years = Math.min(6, Math.ceil(programme.durationSemesters / 2));
       for (let year = 1; year <= years; year += 1) {
+        if (!selectedLevels.includes(`${year}00L`)) continue;
         for (const term of [1, 2]) {
           const slot = { tenant, department: department._id, programme: programme._id, level: `${year}00L`, semester: term };
           let courses = await Course.find({ ...slot, isActive: true });
@@ -78,10 +81,24 @@ const seed = async (req, departments, capacity = 200) => {
     }
   }
   await completeSeededCourses(tenant);
-  return { departments: departments.length, coursesCreated, offeringsCreated, session: session.name };
+  return { departments: departments.length, coursesCreated, offeringsCreated, session: session.name, levels: selectedLevels };
 };
 
-module.exports = handle(async (req) => seed(req, await Department.find({ tenant: req.tenantId, isActive: true }), whole(req.body?.capacity ?? 200, 1, 5000, 'Capacity')));
+module.exports = handle(async (req) => {
+  let levels = COURSE_LEVELS;
+  if (req.body?.levels !== undefined) {
+    if (!Array.isArray(req.body.levels) || !req.body.levels.length || req.body.levels.some((level) => !COURSE_LEVELS.includes(level))) {
+      throw fail(400, 'Levels must be a non-empty array selected from 100L to 600L');
+    }
+    levels = [...new Set(req.body.levels)];
+  }
+  return seed(
+    req,
+    await Department.find({ tenant: req.tenantId, isActive: true }),
+    whole(req.body?.capacity ?? 200, 1, 5000, 'Capacity'),
+    levels
+  );
+});
 
 // Called when an applicant is accepted. Only acts if their course has no programme yet.
 module.exports.linkAdmission = async (req, application) => {

@@ -34,7 +34,7 @@ const tenantSchema = new mongoose.Schema({
     trim: true
   },
   profile: {
-    schoolType: { type: String, enum: ['Nursery/Primary', 'Secondary', 'Primary and Secondary', 'Polytechnic', 'College', 'University', 'Training centre'] },
+    schoolType: { type: String, enum: ['Primary school', 'Secondary school', 'University', 'Nursery/Primary', 'Secondary', 'Primary and Secondary', 'Polytechnic', 'College', 'Training centre'] },
     ownership: { type: String, enum: ['Private', 'Public', 'Faith-based'] },
     yearEstablished: { type: Number, min: 1800, max: 2100 },
     registrationNumber: { type: String, trim: true },

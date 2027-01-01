@@ -5,7 +5,9 @@
     faculties: [],
     departments: [],
     courses: [],
+    schoolSubjects: [],
     curriculumCourses: [],
+    assignments: [],
     curriculumMessage: '',
     sessions: [],
     semesters: [],
@@ -55,6 +57,7 @@
         { route: 'applications', icon: '▧', label: 'Applications' },
         { route: 'academics', icon: '◷', label: 'Academics' },
         { route: 'lms', icon: '▤', label: 'Learning' },
+        { route: 'announcements', icon: '▣', label: 'Announcements' },
         { route: 'exams', icon: '◈', label: 'Examinations' },
         { route: 'files', icon: '↥', label: 'Files' },
         { route: 'payments', icon: '₦', label: 'Finance' },
@@ -94,6 +97,7 @@
       { route: 'student', icon: '◫', label: 'Overview' },
       { route: 'academics', icon: '◷', label: 'Courses' },
       { route: 'lms', icon: '▤', label: 'Learning' },
+      { route: 'announcements', icon: '▣', label: 'Announcements' },
       { route: 'library', icon: '▣', label: 'Library' },
       { route: 'results', icon: '✓', label: 'Results' },
       { route: 'exams', icon: '◈', label: 'Examinations' },
@@ -112,10 +116,30 @@
       role() || 'Visitor',
       content
     );
+    if (role() === 'student') window.EdvoraTools.notifications();
   }
 
   function alertBox(message, error) {
     return `<div class="empty"><div><div class="empty-icon">${error ? '!' : 'i'}</div>${h(message)}</div></div>`;
+  }
+
+  async function renderAnnouncements() {
+    const student = role() === 'student';
+    const allowedRoles = student ? ['student'] : ['admin'];
+    if (!isSignedIn(allowedRoles) || !hasTenant()) return;
+    page('Announcements', 'School updates and notifications', '<div id="announcement-list"><div class="skeleton"></div></div>');
+    const target = document.getElementById('announcement-list');
+    try {
+      if (student) {
+        const { items, unread } = await SchoolApi.request('/tools/notifications');
+        target.innerHTML = `<section class="panel"><div class="panel-header"><h3>Announcements and notifications</h3>${unread ? '<button class="btn btn-sm btn-outline" data-announcements-read>Mark all as read</button>' : ''}</div><div class="panel-body">${items.length ? items.map(item => `<article class="announcement-item"><div><strong>${h(item.title)}</strong><span class="muted">${h(new Date(item.createdAt).toLocaleString('en-GB'))}</span></div><p>${h(item.body)}</p></article>`).join('') : '<p class="muted">No announcements or notifications yet.</p>'}</div></section>`;
+      } else {
+        const { items } = await SchoolApi.request('/helpdesk/announcements');
+        target.innerHTML = `<section class="panel"><div class="panel-header"><h3>School announcements</h3></div><div class="panel-body">${items.length ? items.map(item => `<article class="announcement-item"><div><strong>${h(item.title)}</strong><span class="muted">${h(new Date(item.createdAt).toLocaleString('en-GB'))}</span></div><p>${h(item.body)}</p></article>`).join('') : '<p class="muted">No announcements yet.</p>'}</div></section>`;
+      }
+    } catch (error) {
+      target.innerHTML = alertBox(error.message, true);
+    }
   }
 
   function isSignedIn(roles) {
@@ -455,8 +479,10 @@
         <section class="panel"><div class="panel-header"><h3>Semester</h3></div><div class="panel-body"><form id="semester-form"><div class="form-grid">${selectField('Academic session', 'academicSession', optionRows(state.sessions, '_id', item => `${item.name} (${item.code})`), true)}${field('Name', 'name', { required: true })}${field('Code', 'code', { required: true })}${field('Start date', 'startDate', { type: 'date', required: true })}${field('End date', 'endDate', { type: 'date', required: true })}${selectField('Status', 'status', ['draft','upcoming','active','closed'].map(value => ({ value, label: value })), true)}</div><div class="form-actions"><button class="btn btn-primary" type="submit">Create semester</button></div></form></div></section>
         <section class="panel"><div class="panel-header"><h3>Programme</h3></div><div class="panel-body"><form id="programme-form"><div class="form-grid">${selectField('Faculty', 'faculty', optionRows(state.faculties, '_id', 'name'), true)}${selectField('Department', 'department', optionRows(state.departments, '_id', 'name'), true)}${field('Programme name', 'name', { required: true })}${field('Code', 'code', { required: true })}${selectField('Level', 'level', ['diploma','undergraduate','postgraduate','masters','doctoral'].map(value => ({ value, label: value })), true)}${field('Duration (semesters)', 'durationSemesters', { type: 'number', min: 1, required: true })}</div><div class="form-actions"><button class="btn btn-primary" type="submit">Create programme</button></div></form></div></section>
       </div>` : ''}
+      ${isAdmin() ? `<section class="panel" style="margin-top:16px"><div class="panel-header"><h3>Seed subjects and course starters</h3></div><div class="panel-body"><p>Primary and JSS subjects combine the England curriculum with Nigerian NERDC references. Senior-secondary starters need local NERDC review. All school-level subjects are marked for review. University starters are generic templates, not accredited courses: NUC accreditation applies to specific programmes at specific institutions, so import the approved programme curriculum and its NUC CCMAS reference.</p><form id="subject-seed-form"><div class="form-grid"><div class="field"><label for="subject-seed-level">Level</label><select id="subject-seed-level" name="level" required><option value="">Choose level</option>${['Primary 1','Primary 2','Primary 3','Primary 4','Primary 5','Primary 6','JSS 1','JSS 2','JSS 3','SS 1','SS 2','SS 3','100L','200L','300L','400L','500L','600L'].map(level => `<option value="${h(level)}">${h(level)}</option>`).join('')}</select></div></div><div class="form-actions"><button class="btn btn-secondary" type="submit">Seed selected level</button></div></form><div id="school-subject-list" class="table-wrap"></div></div></section>` : ''}
       ${role() === 'student' ? `<section class="panel" style="margin-top:16px"><div class="panel-header"><div><h3>Curriculum for your level</h3><span class="muted">Core and elective course requirements</span></div></div><div id="student-curriculum-list" class="table-wrap"><div class="skeleton"></div></div></section>` : ''}
-      <section class="panel" style="margin-top:16px"><div class="panel-header"><h3>Course offering</h3>${isAdmin() ? '<button class="btn btn-sm btn-secondary" data-seed-curriculum>Generate starter courses for all departments</button>' : ''}</div>${isAdmin() ? `<div class="panel-body"><form id="academic-offering-form"><div class="form-grid">${selectField('Course', 'course', optionRows(state.courses, '_id', item => `${item.courseId} — ${item.name}`), true)}${selectField('Programme', 'programme', optionRows(state.programmes, '_id', item => `${item.code} — ${item.name}`), true)}${selectField('Session', 'academicSession', optionRows(state.sessions, '_id', item => `${item.code} — ${item.name}`), true)}${selectField('Semester', 'semester', optionRows(state.semesters, '_id', item => `${item.code} — ${item.name}`), true)}${selectField('Lecturer', 'lecturer', optionRows(state.staff, '_id', item => `${item.firstName} ${item.lastName}`))}${field('Capacity', 'capacity', { type: 'number', min: 1, required: true })}${selectField('Status', 'status', ['draft','open','closed','cancelled'].map(value => ({ value, label: value })), true)}</div><div class="form-actions"><button class="btn btn-primary" type="submit">Create offering</button></div></form></div>` : ''}<div id="offering-list" class="table-wrap"><div class="skeleton"></div></div></section>
+      ${!isAdmin() ? '<section class="panel" style="margin-top:16px"><div class="panel-header"><h3>Subjects for your level</h3></div><div id="school-subject-list" class="table-wrap"><div class="skeleton"></div></div></section>' : ''}
+      <section class="panel" style="margin-top:16px"><div class="panel-header"><h3>Course offering</h3>${isAdmin() ? '<button class="btn btn-sm btn-secondary" data-seed-curriculum>Generate university template courses</button>' : ''}</div>${isAdmin() ? `<div class="panel-body"><form id="academic-offering-form"><div class="form-grid">${selectField('Course', 'course', optionRows(state.courses, '_id', item => `${item.courseId} — ${item.name}`), true)}${selectField('Programme', 'programme', optionRows(state.programmes, '_id', item => `${item.code} — ${item.name}`), true)}${selectField('Session', 'academicSession', optionRows(state.sessions, '_id', item => `${item.code} — ${item.name}`), true)}${selectField('Semester', 'semester', optionRows(state.semesters, '_id', item => `${item.name} (${item.code})`), true)}${selectField('Lecturer', 'lecturer', optionRows(state.staff, '_id', item => `${item.firstName} ${item.lastName}`))}${field('Capacity', 'capacity', { type: 'number', min: 1, required: true })}${selectField('Status', 'status', ['draft','open','closed','cancelled'].map(value => ({ value, label: value })), true)}</div><div class="form-actions"><button class="btn btn-primary" type="submit">Create offering</button></div></form></div>` : ''}<div id="offering-list" class="table-wrap"><div class="skeleton"></div></div></section>
       ${role() === 'student' ? `<section class="panel" style="margin-top:16px"><div class="panel-header"><h3>My course registrations</h3><span class="muted">Requests require school approval</span></div><div id="student-course-registration-list" class="table-wrap"><div class="skeleton"></div></div></section>` : ''}
       <div class="dashboard-grid" style="margin-top:16px"><section class="panel"><div class="panel-header"><h3>Sessions and semesters</h3></div><div id="academic-calendar-list" class="table-wrap"></div></section><section class="panel"><div class="panel-header"><h3>Programmes</h3></div><div id="programme-list" class="table-wrap"></div></section></div>
       ${manager ? `<section class="panel" style="margin-top:16px"><div class="panel-header"><h3>Course registrations</h3></div><div id="registration-list" class="table-wrap"></div></section>` : ''}`;
@@ -471,6 +497,7 @@
       SchoolApi.request('/academics/semesters'),
       SchoolApi.request('/academics/programmes'),
       SchoolApi.request('/academics/offerings'),
+      SchoolApi.request('/academics/subjects'),
       SchoolApi.request('/faculties'),
       SchoolApi.request('/departments'),
       isAdmin() ? SchoolApi.request('/admin/get-all-courses') : Promise.resolve({ courses: [] }),
@@ -478,11 +505,12 @@
       role() === 'student' ? SchoolApi.request('/academics/courses') : Promise.resolve({ courses: [], message: '' }),
       canManageRegistrations() || role() === 'student' ? SchoolApi.request('/academics/registrations') : Promise.resolve({ registrations: [] })
     ]);
-    const [sessions, semesters, programmes, offerings, faculties, departments, courses, staff, curriculum, registrations] = calls;
+    const [sessions, semesters, programmes, offerings, subjects, faculties, departments, courses, staff, curriculum, registrations] = calls;
     state.sessions = sessions.status === 'fulfilled' ? sessions.value.sessions || [] : [];
     state.semesters = semesters.status === 'fulfilled' ? semesters.value.semesters || [] : [];
     state.programmes = programmes.status === 'fulfilled' ? programmes.value.programmes || [] : [];
     state.offerings = offerings.status === 'fulfilled' ? offerings.value.offerings || [] : [];
+    state.schoolSubjects = subjects.status === 'fulfilled' ? subjects.value.subjects || [] : [];
     state.faculties = faculties.status === 'fulfilled' ? faculties.value || [] : [];
     state.departments = departments.status === 'fulfilled' ? departments.value.departments || [] : [];
     state.courses = courses.status === 'fulfilled' ? courses.value.courses || [] : [];
@@ -496,6 +524,16 @@
     const programmeTarget = document.getElementById('programme-list');
     const offeringTarget = document.getElementById('offering-list');
     if (!calendar) return;
+    const subjectsTarget = document.getElementById('school-subject-list');
+    if (subjectsTarget) {
+      const sourceLinks = subject => (subject.sourceReference || '').split(';').map((source, index) => {
+        const url = source.trim();
+        return /^https:\/\//i.test(url) ? `<a href="${h(url)}" target="_blank" rel="noopener noreferrer">Source ${index + 1}</a>` : '';
+      }).filter(Boolean).join(', ') || 'Not specified';
+      subjectsTarget.innerHTML = err(subjects) || (state.schoolSubjects.length
+        ? `<table><thead><tr><th>Subject</th><th>Level</th><th>Framework</th><th>Source</th><th>Review</th></tr></thead><tbody>${state.schoolSubjects.map(subject => `<tr><td>${h(subject.name)}</td><td>${h(subject.level)}</td><td>${h(subject.framework)}</td><td>${sourceLinks(subject)}</td><td>${status(subject.reviewStatus === 'needs_review' ? 'Needs school review' : 'Reviewed')}</td></tr>`).join('')}</tbody></table>`
+        : emptyTable([], 'No subjects have been seeded for this level.'));
+    }
     const curriculumTarget = document.getElementById('student-curriculum-list');
     if (curriculumTarget) {
       if (curriculum.status === 'rejected') {
@@ -567,7 +605,7 @@
       const staff = isAcademicStaff();
       const content = `<div class="welcome-row"><div><div class="eyebrow">Learning operations</div><h2>Assignments, attendance and materials</h2><p>Teaching actions require an active subscription and the corresponding school feature.</p></div><button class="btn btn-outline" data-refresh-lms>Refresh</button></div>
         ${staff ? `<div class="dashboard-grid">
-          <section class="panel"><div class="panel-header"><h3>Create assignment</h3></div><div class="panel-body"><form id="assignment-create-form"><div class="form-grid">${selectField('Course offering', 'offering', optionRows(state.offerings, '_id', item => `${item.course?.name || 'Course'} — ${item.academicSession?.name || ''} ${item.semester?.name || ''}`), true)}${field('Title', 'title', { required: true })}${field('Due date and time', 'dueAt', { type: 'datetime-local', required: true })}${field('Maximum score', 'maxScore', { type: 'number', min: 1, value: 100, required: true })}${selectField('Status', 'status', ['draft','published','closed'].map(value => ({ value, label: value })), true)}${field('Instructions', 'instructions', { textarea: true, required: true, full: true })}</div><div class="form-actions"><button class="btn btn-primary" type="submit">Create assignment</button></div></form></div></section>
+          <section class="panel"><div class="panel-header"><h3>Create assignment</h3></div><div class="panel-body"><form id="assignment-create-form"><div class="form-grid">${selectField('Course offering', 'offering', optionRows(state.offerings, '_id', item => `${item.course?.name || 'Course'} — ${item.academicSession?.name || ''} ${item.semester?.name || ''}`), true)}${field('Title', 'title', { required: true })}${field('Due date and time', 'dueAt', { type: 'datetime-local', required: true })}${field('Maximum score', 'maxScore', { type: 'number', min: 1, value: 100, required: true })}${selectField('Status', 'status', ['draft','published','closed'].map(value => ({ value, label: value })), true)}<div class="field full"><label for="instructions">Detailed instructions</label><textarea id="instructions" name="instructions" placeholder="Explain the task, required content, submission format, and assessment expectations." required></textarea><span class="muted">Include enough detail for students to understand and complete the work.</span></div></div><div class="form-actions"><button class="btn btn-primary" type="submit">Create assignment</button></div></form></div></section>
         </div><section class="panel" style="margin-top:16px"><div class="panel-header"><h3>Upload course material</h3></div><div class="panel-body"><form id="material-form">        <div class="form-grid">${selectField('Course offering', 'offering', optionRows(state.offerings, '_id', item => `${item.course?.name || 'Course'} — ${item.academicSession?.name || ''}`), true)}${field('Title', 'title', { required: true })}${field('Description', 'description', { textarea: true, full: true })}${selectField('Visibility', 'visibility', [{ value: 'enrolled', label: 'Enrolled students' }, { value: 'public', label: 'All students' }], true)}<div class="field full"><label for="material-file">File (PDF, image, text, Word, Excel or PowerPoint; max 25 MB)</label><input id="material-file" name="file" type="file" accept=".pdf,.jpg,.jpeg,.png,.webp,.txt,.docx,.pptx,.xlsx" required></div></div><div class="form-actions"><button class="btn btn-primary" type="submit">Upload and publish material</button></div></form></div></section>` : ''}
         <div class="dashboard-grid" style="margin-top:16px"><section class="panel"><div class="panel-header"><h3>Assignments</h3></div><div id="lms-assignments" class="table-wrap"><div class="skeleton"></div></div></section><section class="panel"><div class="panel-header"><h3>Course materials</h3></div><div id="lms-materials" class="table-wrap"><div class="skeleton"></div></div></section></div>
         <section class="panel" style="margin-top:16px"><div class="panel-header"><h3>Attendance</h3></div><div id="lms-attendance" class="table-wrap"></div></section>
@@ -585,6 +623,7 @@
         isAcademicStaff() ? SchoolApi.request('/lms/submissions') : Promise.resolve({ submissions: [] }),
         isAcademicStaff() ? SchoolApi.request('/academics/offerings') : Promise.resolve({ offerings: [] })
       ]);
+      state.assignments = assignments.status === 'fulfilled' ? assignments.value.assignments || [] : [];
       state.offerings = offerings.status === 'fulfilled' ? offerings.value.offerings || [] : [];
       const output = (id, result, key, renderItems) => {
         const target = document.getElementById(id);
@@ -596,7 +635,7 @@
         const items = result.value[key] || [];
         target.innerHTML = items.length ? renderItems(items) : emptyTable([], `No ${key} found.`);
       };
-      output('lms-assignments', assignments, 'assignments', items => `<table><thead><tr><th>Assignment</th><th>Offering</th><th>Due</th><th>Status</th><th>Action</th></tr></thead><tbody>${items.map(item => `<tr><td><strong>${h(item.title)}</strong><br>${h(item.instructions)}</td><td>${h(item.offering?.course?.name || '-')}</td><td>${h(item.dueAt ? new Date(item.dueAt).toLocaleString() : '-')}</td><td>${status(item.status)}</td><td>${role() === 'student' && item.status === 'published' ? `<button class="btn btn-sm btn-primary" data-submit-assignment="${h(item._id)}">Submit</button>` : '-'}</td></tr>`).join('')}</tbody></table>`);
+      output('lms-assignments', assignments, 'assignments', items => `<table><thead><tr><th>Assignment</th><th>Offering</th><th>Due</th><th>Status</th><th>Action</th></tr></thead><tbody>${items.map(item => `<tr><td><strong>${h(item.title)}</strong></td><td>${h(item.offering?.course?.name || '-')}</td><td>${h(item.dueAt ? new Date(item.dueAt).toLocaleString() : '-')}</td><td>${status(item.status)}</td><td><button class="btn btn-sm btn-primary" data-view-assignment="${h(item._id)}">${role() === 'student' ? 'View and submit' : 'View details'}</button></td></tr>`).join('')}</tbody></table>`);
       output('lms-materials', materials, 'materials', items => `<table><thead><tr><th>Material</th><th>Offering</th><th>Type</th><th>Visibility</th><th>File</th></tr></thead><tbody>${items.map(item => `<tr><td><strong>${h(item.title)}</strong><br>${h(item.description || '')}</td><td>${h(item.offering?.course?.name || '-')}</td><td>${h(item.mimeType)}</td><td>${status(item.visibility)}</td><td><button class="btn btn-sm btn-outline" data-download="materials/${h(item._id)}">Download</button></td></tr>`).join('')}</tbody></table>`);
       output('lms-attendance', attendance, 'attendance', items => `<table><thead><tr><th>Date</th><th>Student</th><th>Offering</th><th>Status</th><th>Remarks</th></tr></thead><tbody>${items.map(item => `<tr><td>${h(item.date ? new Date(item.date).toLocaleDateString() : '-')}</td><td>${h(`${item.student?.Firstname || ''} ${item.student?.Lastname || ''}`.trim() || item.student?.studentId || '-')}</td><td>${h(item.offering?.course?.name || '-')}</td><td>${status(item.status)}</td><td>${h(item.remarks || '-')}</td></tr>`).join('')}</tbody></table>`);
       output('lms-submissions', submissions, 'submissions', items => `<table><thead><tr><th>Student</th><th>Assignment</th><th>Submitted</th><th>Score</th><th>Action</th></tr></thead><tbody>${items.map(item => `<tr><td>${h(item.student?.Firstname || '')} ${h(item.student?.Lastname || '')}<br>${h(item.student?.studentId || '')}</td><td>${h(item.assignment?.title || '-')}</td><td>${h(item.submittedAt ? new Date(item.submittedAt).toLocaleString() : '-')}</td><td>${h(item.score ?? 'Not graded')}</td><td><button class="btn btn-sm btn-primary" data-grade-submission="${h(item._id)}" data-max-score="${h(item.assignment?.maxScore || 100)}">Grade</button>${item.fileKey ? ` <button class="btn btn-sm btn-outline" data-download="submissions/${h(item._id)}">Download</button>` : ''}</td></tr>`).join('')}</tbody></table>`);
@@ -991,6 +1030,7 @@
         case 'catalogue': await renderCatalogue(); return window.EdvoraExtras.catalogue();
         case 'academics': return renderAcademics();
         case 'lms': return renderLms();
+        case 'announcements': return renderAnnouncements();
         case 'exams': return renderExams();
         case 'payments': return renderPayments();
         case 'requests': return renderRequests();
@@ -1046,6 +1086,15 @@
       if (event.target.closest('[data-refresh-catalogue]')) return loadCatalogue();
       if (event.target.closest('[data-refresh-academics]')) return loadAcademics();
       if (event.target.closest('[data-refresh-lms]')) return loadLms();
+      const viewAssignment = event.target.closest('[data-view-assignment]');
+      if (viewAssignment) {
+        const assignment = state.assignments.find(item => String(item._id) === String(viewAssignment.dataset.viewAssignment));
+        if (!assignment) return SchoolApp.toast('Assignment is no longer loaded. Refresh and try again.', 'error');
+        const canSubmit = role() === 'student' && assignment.status === 'published';
+        const details = `<input type="hidden" name="assignment" value="${h(assignment._id)}"><div class="assignment-detail"><p><strong>Course:</strong> ${h(assignment.offering?.course?.name || 'Course not specified')}</p><p><strong>Due:</strong> ${h(new Date(assignment.dueAt).toLocaleString('en-GB'))}</p><p><strong>Maximum score:</strong> ${h(assignment.maxScore)}</p><h4>Instructions</h4><div class="assignment-instructions">${h(assignment.instructions)}</div></div>${canSubmit ? `<div class="field full"><label for="assignment-text">Your response (optional if attaching a file)</label><textarea id="assignment-text" name="text"></textarea></div><div class="field full"><label for="assignment-file">Attachment (optional)</label><input id="assignment-file" name="file" type="file" accept=".pdf,.jpg,.jpeg,.png,.webp,.txt,.docx,.pptx,.xlsx"></div>` : ''}`;
+        openFormModal('Assignment details', 'assignment-submit-form', details, {}, canSubmit ? 'Submit assignment' : null);
+        return;
+      }
       if (event.target.closest('[data-refresh-exams]')) return loadExams();
       const attemptPage = event.target.closest('[data-attempt-page]');
       if (attemptPage && !attemptPage.disabled) {
@@ -1255,11 +1304,11 @@
       }
       const seed = event.target.closest('[data-seed-curriculum]');
       if (seed) {
-        if (!window.confirm('Add sample courses for every department and level, and open them for registration in the current session? Existing courses are not changed.')) return;
+        if (!window.confirm('Add generic sample course templates for all departments and levels, and open them for registration? These are not accredited courses; existing courses are not changed.')) return;
         seed.disabled = true;
         try {
           const d = await SchoolApi.request('/academics/seed-curriculum', { method: 'POST', body: '{}' });
-          SchoolApp.toast(`${d.coursesCreated} courses and ${d.offeringsCreated} offerings added for ${d.session}`);
+          SchoolApp.toast(`${d.coursesCreated} sample courses and ${d.offeringsCreated} offerings added for ${d.session}`);
           await renderAcademics();
         } catch (error) { SchoolApp.toast(error.message, 'error'); seed.disabled = false; }
         return;
@@ -1337,7 +1386,7 @@
       const known = [
         'contact-form','visit-form','support-form','student-profile-form','staff-password-form','generic-file-form',
         'application-email-lookup',
-        'school-settings-form','faculty-create-form','department-create-form','course-create-form','curriculum-course-form','curriculum-course-edit-form','curriculum-seed-form',
+        'school-settings-form','faculty-create-form','department-create-form','course-create-form','curriculum-course-form','curriculum-course-edit-form','curriculum-seed-form','subject-seed-form',
         'academic-session-form','semester-form','programme-form','academic-offering-form',
         'assignment-create-form','attendance-form','material-form','exam-create-form','exam-result-form',
         'invoice-create-form','faculty-edit-form','department-edit-form','course-edit-form','department-course-form',
@@ -1480,6 +1529,21 @@
           SchoolApp.toast('Course offering created');
           form.reset();
           await loadAcademics();
+        } else if (id === 'subject-seed-form') {
+          if (/^[1-6]00L$/.test(data.level)) {
+            const seeded = await SchoolApi.request('/academics/seed-curriculum', {
+              method: 'POST',
+              body: JSON.stringify({ levels: [data.level] })
+            });
+            SchoolApp.toast(`${seeded.coursesCreated} sample courses and ${seeded.offeringsCreated} offerings added for ${data.level}`);
+          } else {
+            const seeded = await SchoolApi.request('/academics/seed-subjects', {
+              method: 'POST',
+              body: JSON.stringify({ level: data.level })
+            });
+            SchoolApp.toast(`${seeded.created} subjects added for ${seeded.level}; ${seeded.framework}`);
+          }
+          await renderAcademics();
         } else if (id === 'assignment-create-form') {
           data.maxScore = Number(data.maxScore);
           if (data.dueAt) data.dueAt = new Date(data.dueAt).toISOString();

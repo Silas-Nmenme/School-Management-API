@@ -17,6 +17,7 @@ form.addEventListener('submit', async (event) => {
     requestedSlug: data.get('requestedSlug'),
     contactEmail: data.get('contactEmail'),
     contactPhone: data.get('contactPhone'),
+    profile: { schoolType: data.get('schoolType') },
     address: {
       city: data.get('city'),
       state: data.get('state'),
