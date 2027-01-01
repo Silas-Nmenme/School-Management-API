@@ -755,8 +755,18 @@
         SchoolApi.request('/exams'),
         SchoolApi.request('/exams/results/published')
       ]);
-      document.getElementById('exam-list').innerHTML = exams.exams?.length ? `<table><thead><tr><th>Exam</th><th>Start</th><th>End</th><th>Score</th><th>Status</th></tr></thead><tbody>${exams.exams.map(e => `<tr><td>${escapeHtml(e.title)}</td><td>${escapeHtml(new Date(e.startsAt).toLocaleString())}</td><td>${escapeHtml(new Date(e.endsAt).toLocaleString())}</td><td>${escapeHtml(e.maxScore)}</td><td>${getRole() === 'student' ? `<button class="btn btn-sm btn-primary" data-start-exam="${escapeHtml(e._id)}">Start</button>` : statusBadge(e.status)}</td></tr>`).join('')}</tbody></table>` : `<div class="empty"><div><div class="empty-icon">EX</div>No examinations available.</div></div>`;
-      document.getElementById('result-list').innerHTML = results.results?.length ? `<table><thead><tr><th>Exam</th><th>Student</th><th>Score</th><th>Published</th></tr></thead><tbody>${results.results.map(r => `<tr><td>${escapeHtml(r.exam?.title || '-')}</td><td>${escapeHtml(r.student?.Firstname ? `${r.student.Firstname} ${r.student.Lastname}` : '-')}</td><td><strong>${escapeHtml(r.score)}</strong></td><td>${escapeHtml(r.publishedAt ? new Date(r.publishedAt).toLocaleDateString() : '-')}</td></tr>`).join('')}</tbody></table>` : `<div class="empty"><div><div class="empty-icon">RS</div>No published results.</div></div>`;
+      document.getElementById('exam-list').innerHTML = exams.exams?.length ? `<table><thead><tr><th>Exam</th><th>Start</th><th>End</th><th>Score</th><th>Status</th></tr></thead><tbody>${exams.exams.map(e => {
+        const code = e.offering?.course?.courseId || e.offering?.course?.code;
+        const title = escapeHtml(e.title);
+        const examLabel = code ? `<strong>${escapeHtml(code)}</strong><div class="muted">${title}</div>` : title;
+        return `<tr><td>${examLabel}</td><td>${escapeHtml(new Date(e.startsAt).toLocaleString())}</td><td>${escapeHtml(new Date(e.endsAt).toLocaleString())}</td><td>${escapeHtml(e.maxScore)}</td><td>${getRole() === 'student' ? `<button class="btn btn-sm btn-primary" data-start-exam="${escapeHtml(e._id)}">Start</button>` : statusBadge(e.status)}</td></tr>`;
+      }).join('')}</tbody></table>` : `<div class="empty"><div><div class="empty-icon">EX</div>No examinations available.</div></div>`;
+      document.getElementById('result-list').innerHTML = results.results?.length ? `<table><thead><tr><th>Exam</th><th>Student</th><th>Score</th><th>Published</th></tr></thead><tbody>${results.results.map(r => {
+        const code = r.exam?.offering?.course?.courseId || r.exam?.offering?.course?.code;
+        const title = escapeHtml(r.exam?.title || '-');
+        const examLabel = code ? `<strong>${escapeHtml(code)}</strong><div class="muted">${title}</div>` : title;
+        return `<tr><td>${examLabel}</td><td>${escapeHtml(r.student?.Firstname ? `${r.student.Firstname} ${r.student.Lastname}` : '-')}</td><td><strong>${escapeHtml(r.score)}</strong></td><td>${escapeHtml(r.publishedAt ? new Date(r.publishedAt).toLocaleDateString() : '-')}</td></tr>`;
+      }).join('')}</tbody></table>` : `<div class="empty"><div><div class="empty-icon">RS</div>No published results.</div></div>`;
     } catch (error) { toast(error.message, 'error'); }
   }
 

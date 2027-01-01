@@ -22,8 +22,9 @@ test('online examination end to end', { skip: !base && 'TEST_MONGODB_URI not set
   await m('subscription').create({ tenant: school._id, plan: 'basic', status: 'active', currentPeriodEndsAt: new Date(Date.now() + 864e5) });
   const oid = () => new mongoose.Types.ObjectId();
   const [ada, bola, lecturer, examOfficer, stranger, offering] = Array.from({ length: 6 }, oid);
+  const course = await m('course').create({ tenant: school._id, courseId: 'CSC101', name: 'Introduction to Computing' });
   const put = (collection, doc) => mongoose.connection.collection(collection).insertOne({ tenant: school._id, ...doc });
-  await put('courseofferings', { _id: offering, lecturer });
+  await put('courseofferings', { _id: offering, lecturer, course: course._id });
   for (const [i, s] of [ada, bola].entries()) {
     await put('students', { _id: s, Firstname: `S${i}`, Lastname: 'X', studentId: `S${i}`, phone: `P${i}`, email: `s${i}@test.io` });
     await put('courseregistrations', { student: s, offering, status: 'registered' });
@@ -56,6 +57,7 @@ test('online examination end to end', { skip: !base && 'TEST_MONGODB_URI not set
     await call('examOfficer', 'PATCH', `/exams/${exam._id}`, { status: 'published' });
     const listed = await call('ada', 'GET', '/exams');
     assert.equal(listed.exams[0].questions, undefined);
+    assert.equal(listed.exams[0].offering.course.courseId, 'CSC101');
   });
 
   let ids;
@@ -96,7 +98,9 @@ test('online examination end to end', { skip: !base && 'TEST_MONGODB_URI not set
     assert.equal(pending.results.length, 1);
     const approved = await call('admin', 'POST', '/desk/results/approve', { results: [{ id: result.id, score: 7 }] });
     assert.equal(approved.approved, 1);
-    assert.deepEqual((await call('ada', 'GET', '/exams/results/published')).results.map(item => item.score), [7]);
+    const published = await call('ada', 'GET', '/exams/results/published');
+    assert.deepEqual(published.results.map(item => item.score), [7]);
+    assert.equal(published.results[0].exam.offering.course.courseId, 'CSC101');
   });
 
   await t.test('time running out submits what was saved', async () => {

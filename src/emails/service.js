@@ -2,6 +2,7 @@ const nodemailer = require('nodemailer');
 const fs = require('fs');
 const path = require('path');
 const schoolContext = require('../utils/school-context');
+const layoutEmail = require('./layout');
 
 const SITE = String(process.env.FRONTEND_URL || 'https://myedvora.vercel.app').split(',')[0].trim().replace(/\/$/, '');
 const escapeText = (value) => String(value ?? '').replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
@@ -99,7 +100,7 @@ const sendTemplateEmail = async (to, subject, templateName, variables) => {
             htmlContent = `<p>${subject}</p><pre>${JSON.stringify(variables, null, 2)}</pre>`;
         }
 
-        htmlContent = render(htmlContent, variables);
+        htmlContent = layoutEmail(render(htmlContent, variables));
 
         const mailOptions = {
             from: `"${schoolName().replace(/"/g, '')}" <${process.env.EMAIL_USER}>`,
@@ -123,7 +124,7 @@ const sendEmail = async (to, subject, html) => {
             from: `"${schoolName().replace(/"/g, '')}" <${process.env.EMAIL_USER}>`,
             to,
             subject,
-            html
+            html: layoutEmail(html)
         };
 
         const info = await transporter.sendMail(mailOptions);

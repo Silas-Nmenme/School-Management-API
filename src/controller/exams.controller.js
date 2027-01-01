@@ -3,6 +3,7 @@ const Exam = require('../models/exam.schema');
 const ExamAttempt = require('../models/exam-attempt.schema');
 const ExamResult = require('../models/exam-result.schema');
 const CourseOffering = require('../models/course-offering.schema');
+require('../models/course.schema');
 const CourseRegistration = require('../models/course-registration.schema');
 const Student = require('../models/student.schema');
 const { tenantFilter } = require('../middlewares/tenant');
@@ -62,7 +63,12 @@ const listExams = async (req, res) => {
     }
     query.offering = req.query.offering;
   }
-  const exams = await Exam.find(query).populate('offering').sort({ startsAt: 1 });
+  const exams = await Exam.find(query)
+    .populate({
+      path: 'offering',
+      populate: { path: 'course', select: 'courseId name' }
+    })
+    .sort({ startsAt: 1 });
   res.status(200).json({ success: true, exams });
 };
 
@@ -277,7 +283,14 @@ const listPublishedResults = async (req, res) => {
   const query = tenantFilter(req, { published: true });
   if (req.auth.role === 'student') query.student = req.auth.id;
   const results = await ExamResult.find(query)
-    .populate('exam', 'title maxScore')
+    .populate({
+      path: 'exam',
+      select: 'title maxScore offering',
+      populate: {
+        path: 'offering',
+        populate: { path: 'course', select: 'courseId name' }
+      }
+    })
     .populate('student', 'Firstname Lastname studentId')
     .sort({ publishedAt: -1 });
   res.status(200).json({ success: true, results });

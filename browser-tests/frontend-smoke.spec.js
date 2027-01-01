@@ -694,6 +694,42 @@ test('administrators can approve pending results and exam officers cannot', asyn
   await expect(page.getByText('No results are waiting for approval.')).toBeVisible();
 });
 
+test('exam tables identify examinations by course code', async ({ page }) => {
+  await page.addInitScript(() => {
+    localStorage.setItem('userRole', 'student');
+    localStorage.setItem('token', 'student-test-token');
+    localStorage.setItem('tenantSlug', 'greenfield');
+  });
+
+  await page.route('https://school-management-api-zeta-two.vercel.app/api/**', async route => {
+    const path = new URL(route.request().url()).pathname.replace('/api', '');
+    let data = {};
+    if (path === '/tenants/greenfield') data = { tenant: { name: 'Greenfield College', settings: {} } };
+    else if (path === '/exams') data = { exams: [{
+      _id: 'exam1',
+      title: 'Examination',
+      maxScore: 100,
+      status: 'published',
+      startsAt: '2026-12-30T20:49:00.000Z',
+      endsAt: '2026-12-30T20:55:00.000Z',
+      offering: { course: { courseId: 'CSC101', name: 'Introduction to Computing' } }
+    }] };
+    else if (path === '/exams/results/published') data = { results: [{
+      score: 18,
+      publishedAt: '2027-01-01T00:00:00.000Z',
+      exam: { title: 'Examination', offering: { course: { courseId: 'CSC101', name: 'Introduction to Computing' } } },
+      student: { Firstname: 'Samuel', Lastname: 'Onyekachi' }
+    }] };
+    await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(data) });
+  });
+
+  await page.goto('/?school=greenfield#/exams');
+  await expect(page.locator('#exam-list tbody tr').first()).toContainText('CSC101');
+  await expect(page.locator('#exam-list tbody tr').first()).toContainText('Examination');
+  await expect(page.locator('#result-list tbody tr').first()).toContainText('CSC101');
+  await expect(page.locator('#result-list tbody tr').first()).toContainText('Examination');
+});
+
 test('finance users are routed to invoicing without academic administration links', async ({ page }) => {
   await page.addInitScript(() => {
     localStorage.setItem('userRole', 'finance');

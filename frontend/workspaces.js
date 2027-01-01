@@ -679,10 +679,19 @@
           : now > end
             ? `<span class="muted">Window closed</span>`
             : `<button class="btn btn-sm btn-primary" data-xp-take="${h(item._id)}">Start / continue</button>`;
-        const title = examiner ? `<button class="link-button" data-xp-marking="${h(item._id)}">${h(item.title)}</button>` : h(item.title);
-        return `<tr><td>${title}</td><td>${h(item.offering?.course?.name || '-')}</td><td>${h(item.startsAt ? new Date(item.startsAt).toLocaleString() : '-')} - ${h(item.endsAt ? new Date(item.endsAt).toLocaleString() : '-')}</td><td>${h(item.maxScore)}</td><td>${status(item.status)}</td><td>${action}</td></tr>`;
+        const code = item.offering?.course?.courseId || item.offering?.course?.code;
+        const examName = examiner ? `<button class="link-button" data-xp-marking="${h(item._id)}">${h(item.title)}</button>` : h(item.title);
+        const examLabel = code
+          ? `<strong>${h(code)}</strong><div class="muted">${examName}</div>`
+          : examName;
+        return `<tr><td>${examLabel}</td><td>${h(item.offering?.course?.name || '-')}</td><td>${h(item.startsAt ? new Date(item.startsAt).toLocaleString() : '-')} - ${h(item.endsAt ? new Date(item.endsAt).toLocaleString() : '-')}</td><td>${h(item.maxScore)}</td><td>${status(item.status)}</td><td>${action}</td></tr>`;
       }).join('')}</tbody></table>` : emptyTable([], role() === 'student' ? 'No published exams for your approved course registrations.' : 'No exams available.');
-      if (resultTarget) resultTarget.innerHTML = results.status === 'rejected' ? alertBox(results.reason.message, true) : results.value.results?.length ? `<table><thead><tr><th>Exam</th><th>Student</th><th>Score</th><th>Published</th></tr></thead><tbody>${results.value.results.map(item => `<tr><td>${h(item.exam?.title || '-')}</td><td>${h(`${item.student?.Firstname || ''} ${item.student?.Lastname || ''}`.trim())}</td><td>${h(item.score)}</td><td>${h(item.publishedAt ? new Date(item.publishedAt).toLocaleDateString() : '-')}</td></tr>`).join('')}</tbody></table>` : emptyTable([], 'No published results.');
+      if (resultTarget) resultTarget.innerHTML = results.status === 'rejected' ? alertBox(results.reason.message, true) : results.value.results?.length ? `<table><thead><tr><th>Exam</th><th>Student</th><th>Score</th><th>Published</th></tr></thead><tbody>${results.value.results.map(item => {
+        const code = item.exam?.offering?.course?.courseId || item.exam?.offering?.course?.code;
+        const title = h(item.exam?.title || '-');
+        const examLabel = code ? `<strong>${h(code)}</strong><div class="muted">${title}</div>` : title;
+        return `<tr><td>${examLabel}</td><td>${h(`${item.student?.Firstname || ''} ${item.student?.Lastname || ''}`.trim())}</td><td>${h(item.score)}</td><td>${h(item.publishedAt ? new Date(item.publishedAt).toLocaleDateString() : '-')}</td></tr>`;
+      }).join('')}</tbody></table>` : emptyTable([], 'No published results.');
       const select = document.querySelector('#exam-create-form [name="offering"]');
       if (select) select.innerHTML = `<option value="">Choose course offering</option>${optionRows(state.offerings, '_id', item => `${item.course?.name || 'Course'} — ${item.academicSession?.name || ''}`).map(item => `<option value="${h(item.value)}">${h(item.label)}</option>`).join('')}`;
     }
