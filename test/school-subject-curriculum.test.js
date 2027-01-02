@@ -25,3 +25,10 @@ test('subject seeding rejects levels that do not fit the selected school type', 
   assert.deepEqual(buildSubjectSeeds('University', '100L'), []);
   assert.ok(subjectLevels.includes('Primary 6'));
 });
+
+test('school-type aliases map only to their permitted subject levels', () => {
+  assert.ok(buildSubjectSeeds('Nursery/Primary', 'Primary 2').length > 0);
+  assert.deepEqual(buildSubjectSeeds('Secondary', 'Primary 2'), []);
+  assert.ok(buildSubjectSeeds('Primary and Secondary', 'JSS 1').length > 0);
+  assert.ok(buildSubjectSeeds('Primary and Secondary', 'Primary 1').length > 0);
+});

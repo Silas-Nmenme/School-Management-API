@@ -105,6 +105,7 @@ app.use('/api/files', filesRoutes);
 app.use('/api/payments', paymentsRoutes);
 app.use('/api/exams', examsRoutes);
 app.use('/api/platform', require('./src/routes/platform.routes.js'));
+app.use('/api/school-deletion', require('./src/routes/school-deletion.routes.js'));
 app.use('/api/billing', require('./src/routes/billing.routes.js'));
 app.use('/api/account', require('./src/routes/account.routes.js'));
 app.use('/api/tools', require('./src/routes/school-tools.routes.js'));
@@ -126,6 +127,8 @@ app.use((error, req, res, next) => {
 
 // Start server
 connectDB().then(() => {
+  return require('./src/services/subscription-migration').synchronizeExistingSubscriptions();
+}).then(() => {
   app.listen(PORT, () => {
     console.log(`Server is running on port ${PORT}`);
     console.log(`Allowed frontend origin: ${FRONTEND_URL}`);

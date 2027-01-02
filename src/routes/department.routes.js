@@ -14,10 +14,13 @@ const {
 
 const router = express.Router();
 const { isAuthenticated, requireRole } = require('../middlewares/isAuth');
+const { requireTenant } = require('../middlewares/tenant');
+const { requireActiveSubscription } = require('../middlewares/subscription');
+const { requireSchoolType } = require('../middlewares/school-type');
 const adminOnly = [isAuthenticated, requireRole('admin', 'superadmin')];
 
 // POST /api/departments/seed - Seed initial departments (for setup)
-router.post('/seed', ...adminOnly, seedDepartments);
+router.post('/seed', ...adminOnly, requireTenant, requireActiveSubscription, requireSchoolType('higher_education'), seedDepartments);
 
 // POST /api/departments - Create a new department
 router.post('/', ...adminOnly, createDepartment);

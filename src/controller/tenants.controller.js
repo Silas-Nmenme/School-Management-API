@@ -11,6 +11,7 @@ const mongoose = require('mongoose');
 const { getEmailService } = require('../emails/service');
 const { Plan } = require('../models/platform.schema');
 const { audit } = require('../services/platform.service');
+const { ENTITLEMENTS_VERSION, featuresForPlan, limitsForPlan } = require('../services/plan-entitlements');
 
 const portalUrlFor = (slug) => {
   const base = String(process.env.FRONTEND_URL || 'https://myedvora.vercel.app').split(',')[0].trim().replace(/\/$/, '');
@@ -36,7 +37,7 @@ const getPublicTenant = async (req, res) => {
   try {
     const tenant = await Tenant.findOne({
       slug: String(req.params.slug).toLowerCase().trim()
-    }).select('name slug logoUrl address contactEmail contactPhone status settings customDomains');
+    }).select('name slug logoUrl address contactEmail contactPhone status settings customDomains profile.schoolType');
     if (!tenant) {
       return res.status(404).json({ success: false, message: 'School portal not found' });
     }
@@ -50,6 +51,7 @@ const getPublicTenant = async (req, res) => {
         address: tenant.address,
         contactEmail: tenant.contactEmail,
         contactPhone: tenant.contactPhone,
+        profile: { schoolType: tenant.profile?.schoolType || '' },
         status: tenant.status,
         settings: tenant.settings,
         customDomains: tenant.customDomains
@@ -101,7 +103,9 @@ const registerTenant = async (req, res) => {
       status: 'trial',
       trialEndsAt,
       currentPeriodEndsAt: trialEndsAt,
-      ...(trialPlan && { limits: { students: trialPlan.studentLimit } })
+      features: featuresForPlan('trial'),
+      entitlementsVersion: ENTITLEMENTS_VERSION,
+      limits: limitsForPlan(trialPlan || { key: 'trial' })
     });
 
     if (wantsAdmin) {
@@ -370,27 +374,21 @@ const updateTenantSubscription = async (req, res) => {
     }
 
     const updates = {};
+    const currentSubscription = await Subscription.findOne({ tenant: tenantId });
     if (plan) updates.plan = plan;
+    if (features !== undefined || limits !== undefined) {
+      return res.status(400).json({ success: false, message: 'Privileges and resource limits are fixed by the selected billing plan' });
+    }
+    if (plan && plan !== currentSubscription?.plan) {
+      const planConfig = await Plan.findOne({ key: plan }).lean();
+      const accessLimits = limitsForPlan(planConfig || { key: plan });
+      updates.features = featuresForPlan(plan);
+      updates.entitlementsVersion = ENTITLEMENTS_VERSION;
+      updates['limits.students'] = accessLimits.students;
+      updates['limits.staff'] = accessLimits.staff;
+      updates['limits.courses'] = accessLimits.courses;
+    }
     if (status) updates.status = status;
-    if (limits !== undefined) {
-      const allowedLimits = ['students', 'staff', 'storageMb', 'courses'];
-      if (!limits || typeof limits !== 'object' || Array.isArray(limits)) {
-        return res.status(400).json({ success: false, message: 'Limits must be an object' });
-      }
-      for (const [key, value] of Object.entries(limits)) {
-        const number = Number(value);
-        if (!allowedLimits.includes(key) || !Number.isInteger(number) || number < 0) {
-          return res.status(400).json({ success: false, message: `Invalid subscription limit: ${key}` });
-        }
-        updates[`limits.${key}`] = number;
-      }
-    }
-    if (features !== undefined) {
-      if (!Array.isArray(features) || features.some(feature => typeof feature !== 'string')) {
-        return res.status(400).json({ success: false, message: 'Features must be an array of strings' });
-      }
-      updates.features = [...new Set(features.map(feature => feature.trim()).filter(Boolean))];
-    }
     for (const [field, value] of [['trialEndsAt', trialEndsAt], ['currentPeriodEndsAt', currentPeriodEndsAt]]) {
       if (value === undefined) continue;
       if (value === null || value === '') {

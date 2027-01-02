@@ -1,5 +1,6 @@
 const { AuditLog } = require('../models/platform.schema');
 const { getEmailService } = require('../emails/service');
+const { ENTITLEMENTS_VERSION, featuresForPlan, limitsForPlan } = require('./plan-entitlements');
 
 const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 
@@ -21,8 +22,16 @@ const notify = async (tenant, subject, text) => {
   }
 };
 
-// Everything a school may use on a plan. An empty feature list means all features.
-const planAccess = (plan) => ({ 'limits.students': plan.studentLimit, 'limits.staff': plan.staffLimit, 'limits.courses': plan.courseLimit, features: [] });
+const planAccess = (plan) => {
+  const limits = limitsForPlan(plan);
+  return {
+    'limits.students': limits.students,
+    'limits.staff': limits.staff,
+    'limits.courses': limits.courses,
+    features: featuresForPlan(plan.key),
+    entitlementsVersion: ENTITLEMENTS_VERSION
+  };
+};
 
 // Tells the platform owners by email that a school says it has paid
 const notifyOwners = async (subject, message) => {

@@ -26,6 +26,7 @@ const academicAdmin = [isAuthenticated, requireRole('admin', 'superadmin', 'staf
 const academicViewer = [isAuthenticated, requireRole('admin', 'superadmin', 'staff', 'teacher', 'lecturer', 'student', 'registrar', 'exam_officer')];
 const courseViewer = [...academicViewer, requireTenant];
 const schoolSubjects = require('../controller/school-subjects.controller');
+const { requireSchoolType } = require('../middlewares/school-type');
 
 router.get('/courses', ...courseViewer, listCurriculumCourses);
 router.get('/subjects', ...courseViewer, schoolSubjects.listSubjects);
@@ -33,7 +34,7 @@ router.post('/seed-subjects', ...adminOnly, requireTenant, requireActiveSubscrip
 router.post('/courses', ...adminOnly, requireTenant, requireActiveSubscription, requireResourceLimit('courses'), createCurriculumCourse);
 router.put('/courses/:courseId', ...adminOnly, requireTenant, requireActiveSubscription, updateCurriculumCourse);
 router.patch('/courses/:courseId/deactivate', ...adminOnly, requireTenant, requireActiveSubscription, deactivateCurriculumCourse);
-router.post('/seed-curriculum', ...adminOnly, requireTenant, requireActiveSubscription, require('../controller/curriculum-seed.controller'));
+router.post('/seed-curriculum', ...adminOnly, requireTenant, requireActiveSubscription, requireSchoolType('higher_education'), require('../controller/curriculum-seed.controller'));
 router.post('/sessions', ...adminOnly, requireActiveSubscription, createAcademicSession);
 router.get('/sessions', ...academicViewer, listAcademicSessions);
 router.post('/semesters', ...adminOnly, requireActiveSubscription, createSemester);

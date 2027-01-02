@@ -261,7 +261,7 @@ test('superadmin can inspect schools, manage subscriptions, list members, and pr
     contactPhone: '+2348000000000',
     createdAt: '2026-01-01T00:00:00.000Z',
     address: { city: 'Enugu', country: 'Nigeria' },
-    profile: { website: 'https://greenfield.test' }
+    profile: { website: 'https://greenfield.test', schoolType: 'University' }
   };
   await page.route('https://school-management-api-zeta-two.vercel.app/api/**', async route => {
     const request = route.request();
@@ -301,19 +301,14 @@ test('superadmin can inspect schools, manage subscriptions, list members, and pr
 
   await page.getByRole('button', { name: 'Subscription' }).click();
   await page.locator('.modal-backdrop #tenant-subscription-form [name="plan"]').selectOption('premium');
-  await page.locator('.modal-backdrop #tenant-subscription-form [name="limits"]').fill(JSON.stringify({
-    students: 250,
-    staff: 10,
-    courses: 50,
-    storageMb: 500
-  }));
-  await page.locator('.modal-backdrop #tenant-subscription-form [name="features"]').fill(JSON.stringify(['lms', 'payments']));
+  await expect(page.locator('#tenant-subscription-form')).toContainText('Privileges and usage limits are fixed by the billing plan');
+  await expect(page.locator('#tenant-subscription-form [name="limits"]')).toHaveCount(0);
+  await expect(page.locator('#tenant-subscription-form [name="features"]')).toHaveCount(0);
   await page.getByRole('button', { name: 'Save', exact: true }).click();
   await expect.poll(() => requests.some(request => request.method === 'PATCH' && request.path.endsWith('/subscription'))).toBe(true);
   expect(requests.find(request => request.path.endsWith('/subscription')).body).toMatchObject({
     plan: 'premium',
-    limits: { students: 250 },
-    features: ['lms', 'payments']
+    status: 'active'
   });
 
   await page.getByRole('button', { name: 'Members' }).click();
@@ -385,7 +380,7 @@ test('student can request eligible courses, submit an exam, and pay an invoice',
     let data = {};
 
     if (path === '/tenants/greenfield') {
-      data = { tenant: { name: 'Greenfield College', settings: {} } };
+      data = { tenant: { name: 'Greenfield College', profile: { schoolType: 'University' }, settings: {} } };
     } else if (path === '/students/profile') {
       data = {
         profile: { Firstname: 'Jane', Lastname: 'Doe', studentId: 'GC-2026-001' },
@@ -559,7 +554,7 @@ test('school admins import tenant-scoped curriculum through the catalogue', asyn
     const path = new URL(request.url()).pathname.replace('/api', '');
     let data = {};
     if (path === '/tenants/greenfield') {
-      data = { tenant: { name: 'Greenfield College', settings: {} } };
+      data = { tenant: { name: 'Greenfield College', profile: { schoolType: 'University' }, settings: {} } };
     } else if (path === '/faculties') {
       data = [];
     } else if (path === '/departments') {

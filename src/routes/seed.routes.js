@@ -7,6 +7,7 @@ const { isAuthenticated, requireRole } = require('../middlewares/isAuth');
 const { tenantFilter, requireTenant } = require('../middlewares/tenant');
 const nextSequentialId = require('../utils/next-sequential-id');
 const { requireActiveSubscription } = require('../middlewares/subscription');
+const { requireSchoolType } = require('../middlewares/school-type');
 const {
   CourseCurriculumError,
   normalizeCurriculumCourse,
@@ -29,7 +30,7 @@ const generateDepartmentId = async (req) => {
 };
 
 // POST /api/seed/all - Seed all faculties and departments
-router.post('/all', ...adminOnly, async (req, res) => {
+router.post('/all', ...adminOnly, requireTenant, requireActiveSubscription, requireSchoolType('higher_education'), async (req, res) => {
   try {
     console.log('Starting seed process...');
     
@@ -123,7 +124,7 @@ router.post('/all', ...adminOnly, async (req, res) => {
 });
 
 // POST /api/seed/faculties - Seed only faculties
-router.post('/faculties', ...adminOnly, async (req, res) => {
+router.post('/faculties', ...adminOnly, requireTenant, requireActiveSubscription, requireSchoolType('higher_education'), async (req, res) => {
   try {
     const createdFaculties = [];
     
@@ -166,7 +167,7 @@ router.post('/faculties', ...adminOnly, async (req, res) => {
 });
 
 // POST /api/seed/departments - Seed only departments
-router.post('/departments', ...adminOnly, async (req, res) => {
+router.post('/departments', ...adminOnly, requireTenant, requireActiveSubscription, requireSchoolType('higher_education'), async (req, res) => {
   try {
     const createdDepartments = [];
     
@@ -220,7 +221,7 @@ router.post('/departments', ...adminOnly, async (req, res) => {
 });
 
 // POST /api/seed/courses - Import supplied curriculum courses without overwriting edits
-router.post('/courses', ...adminOnly, requireTenant, requireActiveSubscription, async (req, res) => {
+router.post('/courses', ...adminOnly, requireTenant, requireActiveSubscription, requireSchoolType('higher_education'), async (req, res) => {
   try {
     if (!Array.isArray(req.body?.courses) || req.body.courses.length === 0) {
       return res.status(400).json({ message: 'Provide a non-empty courses array' });

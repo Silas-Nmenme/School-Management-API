@@ -11,7 +11,7 @@ const {
     adminLogin, getSettings, updateSettings
 } = require('../controller/admins.controller.js');
 const {isAuthenticated, requireRole} = require('../middlewares/isAuth.js');
-const { requireActiveSubscription, requireResourceLimit } = require('../middlewares/subscription');
+const { requireActiveSubscription, requireFeature, requireResourceLimit } = require('../middlewares/subscription');
 
 const adminOnly = [isAuthenticated, requireRole('admin', 'superadmin')];
 const anyAdmin = [isAuthenticated, requireRole('admin', 'superadmin', 'moderator')];
@@ -38,8 +38,8 @@ router.get('/get-all-courses', ...anyAdmin, getAllCourses);
 router.get('/get-course/:courseId', ...anyAdmin, getCourseById);
 
 // Reports Routes
-router.get('/reports/students', ...anyAdmin, generateStudentReport);
-router.get('/reports/courses', ...anyAdmin, generateCourseAnalytics);
+router.get('/reports/students', ...anyAdmin, requireActiveSubscription, requireFeature('reports'), generateStudentReport);
+router.get('/reports/courses', ...anyAdmin, requireActiveSubscription, requireFeature('reports'), generateCourseAnalytics);
 
 
 // Dashboard Routes

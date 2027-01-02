@@ -61,6 +61,14 @@ A Node.js RESTful API for managing student records, built with Express and Mongo
 
 ## 📚 API Endpoints Overview
 
+### Tenant plans, deletion, and school-type setup
+
+Tenant plans enforce these server-side privileges: Basic includes core management; Standard adds learning materials, assignments, and attendance; Premium adds examinations/results and reports; Enterprise adds bulk import/export and bulk invoicing. Existing subscriptions are synchronized to their tier when the API starts, and plan changes apply to existing subscribers immediately.
+
+School administrators can start a deletion request from **Settings**. The registered school email must be verified by a time-limited, attempt-limited OTP; the requester must also provide the registered school name, registration number, and a reason. A super administrator reviews the request, re-verifies their email with an OTP, and confirms the registration details before approving the purge. The super-admin dashboard also supports direct deletion after OTP verification and exact school-name confirmation. Purges remove tenant records and uploaded objects; only redacted billing evidence and minimal deletion audit evidence are retained. A failed object-storage purge leaves the tenant deactivated and the request available for another attempt.
+
+Subject seeding is restricted to the registered school type: primary schools can seed primary subjects; secondary schools can seed JSS/SS subjects; combined schools can seed both. Faculty, department, imported course, and generated university-template seeding are restricted to higher-education tenants.
+
 post '/register', - registerStudent
 post '/login', - loginStudent
 patch '/make-admin/:studentId', makeAdmin

@@ -28,6 +28,14 @@
   const h = value => SchoolApp.escapeHtml(value);
   const role = () => SchoolApp.getRole();
   const isAdmin = () => adminRoles.includes(role());
+  const schoolTypeGroup = () => {
+    const type = String(SchoolApp.getSchoolType?.() || '').trim().toLowerCase();
+    if (['primary school', 'nursery/primary', 'nursery and primary', 'primary'].includes(type)) return 'primary';
+    if (['secondary school', 'secondary'].includes(type)) return 'secondary';
+    if (['primary and secondary', 'primary & secondary'].includes(type)) return 'combined';
+    if (['university', 'polytechnic', 'college', 'training centre', 'training center'].includes(type)) return 'higher_education';
+    return null;
+  };
   const isStaff = () => staffRoles.includes(role());
   const isAcademicStaff = () => academicStaffRoles.includes(role());
   const canManageRegistrations = () => ['admin', 'superadmin', 'staff', 'teacher', 'registrar'].includes(role());
@@ -46,11 +54,10 @@
       ];
     }
     if (isAdmin()) {
-      return [
+      const items = [
         { route: 'admin', icon: '◫', label: 'Overview' },
         { route: 'setup', icon: '✓', label: 'School setup' },
         { route: 'people', icon: '◎', label: 'People' },
-        { route: 'catalogue', icon: '▦', label: 'Catalogues' },
         { route: 'applications', icon: '▧', label: 'Applications' },
         { route: 'academics', icon: '◷', label: 'Academics' },
         { route: 'lms', icon: '▤', label: 'Learning' },
@@ -66,6 +73,8 @@
         { route: 'reports', icon: '▤', label: 'Reports' },
         { route: 'settings', icon: '⚙', label: 'Settings' }
       ];
+      if (schoolTypeGroup() === 'higher_education') items.splice(3, 0, { route: 'catalogue', icon: '▦', label: 'Catalogues' });
+      return items;
     }
     if (isStaff()) {
       const items = [];
@@ -209,16 +218,19 @@
 
   async function renderSetup() {
     if (!requireAdmin()) return;
+    const higherEducation = schoolTypeGroup() === 'higher_education';
+    const group = schoolTypeGroup();
+    const schoolTrack = ['primary', 'secondary', 'combined'].includes(group);
     const content = `<div class="welcome-row"><div><div class="eyebrow">After approval</div><h2>Set up your school workspace</h2><p>Complete these steps in order; each action uses your school’s tenant-scoped backend records.</p></div></div>
       <div class="solution-grid setup-steps">
         <article><span>01</span><h3>School identity</h3><p>Set the institution name, contact details, address, and operational preferences.</p><button class="btn btn-sm btn-secondary" data-route="settings">Configure settings</button></article>
-        <article><span>02</span><h3>Academic catalogue</h3><p>Create faculties and departments, then add programmes and courses.</p><button class="btn btn-sm btn-secondary" data-route="catalogue">Manage catalogues</button></article>
-        <article><span>03</span><h3>Academic calendar</h3><p>Create a session, its semesters, and offerings before students register.</p><button class="btn btn-sm btn-secondary" data-route="academics">Set up academics</button></article>
+        ${higherEducation ? '<article><span>02</span><h3>Academic catalogue</h3><p>Create faculties and departments, then add programmes and courses.</p><button class="btn btn-sm btn-secondary" data-route="catalogue">Manage catalogues</button></article>' : ''}
+        <article><span>${higherEducation ? '03' : '02'}</span><h3>${schoolTrack ? 'Subjects and classes' : 'Academic calendar'}</h3><p>${schoolTrack ? 'Configure the subjects for your school level and organize teaching.' : 'Create a session, its semesters, and offerings before students register.'}</p><button class="btn btn-sm btn-secondary" data-route="academics">${schoolTrack ? 'Set up subjects' : 'Set up academics'}</button></article>
         <article><span>04</span><h3>People and admissions</h3><p>Add staff and student accounts, then review applications from prospective students.</p><button class="btn btn-sm btn-secondary" data-route="people">Manage people</button></article>
         <article><span>05</span><h3>Teaching and assessment</h3><p>Publish learning materials, assignments, attendance, and examinations.</p><button class="btn btn-sm btn-secondary" data-route="lms">Open learning</button></article>
         <article><span>06</span><h3>Finance and requests</h3><p>Create invoices, review campus visit requests, and respond to contact messages.</p><button class="btn btn-sm btn-secondary" data-route="payments">Open finance</button></article>
       </div>
-      <div class="panel" style="margin-top:18px"><div class="panel-header"><h3>Optional catalogue starter data</h3></div><div class="panel-body"><p>This uses the backend’s predefined faculty and department records. Review them before relying on them for admissions.</p><div class="toolbar-actions"><button class="btn btn-secondary" data-seed="all">Seed faculties and departments</button><button class="btn btn-outline" data-seed="faculties">Seed faculties only</button><button class="btn btn-outline" data-seed="departments">Seed departments only</button><button class="btn btn-outline" data-seed="faculty-route">Use faculty seed route</button><button class="btn btn-outline" data-seed="department-route">Use department seed route</button></div><div id="seed-result" aria-live="polite"></div></div></div>`;
+      ${higherEducation ? '<div class="panel" style="margin-top:18px"><div class="panel-header"><h3>Optional university catalogue starter data</h3></div><div class="panel-body"><p>Review the predefined faculty and department records before relying on them for admissions.</p><div class="toolbar-actions"><button class="btn btn-secondary" data-seed="all">Seed faculties and departments</button><button class="btn btn-outline" data-seed="faculties">Seed faculties only</button><button class="btn btn-outline" data-seed="departments">Seed departments only</button><button class="btn btn-outline" data-seed="faculty-route">Use faculty seed route</button><button class="btn btn-outline" data-seed="department-route">Use department seed route</button></div><div id="seed-result" aria-live="polite"></div></div></div>' : schoolTrack ? '<section class="panel" style="margin-top:18px"><div class="panel-header"><h3>School-level subject setup</h3></div><div class="panel-body"><p>Seed only the subjects that match the registered school type.</p><button class="btn btn-primary" data-route="academics">Configure subjects</button></div></section>' : ''}`;
     page('School setup', 'Institution onboarding', content);
   }
 
@@ -267,6 +279,29 @@
         target.innerHTML = `<div class="panel-body">${alertBox(`${error.message}; tenant profile fallback failed: ${tenantError.message}`, true)}</div>`;
       }
     }
+    await appendDeletionSettings(target);
+  }
+
+  async function appendDeletionSettings(target) {
+    const slug = SchoolApi.getTenantSlug();
+    const info = await SchoolApi.request(`/tenants/${encodeURIComponent(slug)}`, { auth: false }).catch(() => null);
+    const schoolName = info?.tenant?.name || '';
+    target.insertAdjacentHTML('beforeend', `<section class="panel" style="margin-top:18px"><div class="panel-header"><h3>Delete this school</h3></div><div class="panel-body"><p>This permanently deletes school accounts, academic records and uploaded files after platform review. You must verify the registered school email and confirm registration details.</p><div id="deletion-request-status" class="muted">Checking existing requests…</div><form id="school-deletion-otp-form"><div class="form-grid">${field('Current administrator password', 'password', { type: 'password', required: true })}</div><div class="form-actions"><button class="btn btn-danger" type="submit">Start deletion request</button></div></form><div id="deletion-request-form-slot"></div></div></section>`);
+    const statusTarget = document.getElementById('deletion-request-status');
+    try {
+      const response = await SchoolApi.request('/school-deletion/request');
+      const request = response.request;
+      if (request) {
+        statusTarget.innerHTML = `Request status: <strong>${h(request.status.replace(/_/g, ' '))}</strong>${request.reviewReason ? `<p>Platform response: ${h(request.reviewReason)}</p>` : ''}`;
+        document.getElementById('school-deletion-otp-form').hidden = ['pending', 'purging', 'purge_failed'].includes(request.status);
+      } else {
+        statusTarget.textContent = 'No deletion request is pending.';
+      }
+    } catch (error) {
+      statusTarget.innerHTML = alertBox(error.message, true);
+    }
+    const form = document.getElementById('school-deletion-otp-form');
+    if (form) form.dataset.schoolName = schoolName;
   }
 
   async function renderPeople() {
@@ -386,6 +421,10 @@
 
   async function renderCatalogue() {
     if (!requireAdmin()) return;
+    if (schoolTypeGroup() !== 'higher_education') {
+      page('University catalogue unavailable', 'School-type workspace', alertBox('Faculty, department, and university course catalogues are available only to higher-education institutions.', true));
+      return;
+    }
     const content = `<div class="welcome-row"><div><div class="eyebrow">School structure</div><h2>Faculties, departments and courses</h2><p>Configure the catalogue used by admissions and academic offerings.</p></div><button class="btn btn-outline" data-refresh-catalogue>Refresh</button></div>
       <div class="dashboard-grid">
         <section class="panel"><div class="panel-header"><h3>Create faculty</h3></div><div class="panel-body"><form id="faculty-create-form"><div class="form-grid">${field('Faculty name', 'name', { required: true })}${field('Display order', 'order', { type: 'number', min: 0, value: 0 })}${field('Description', 'description', { textarea: true, full: true })}${field('Icon name', 'icon')}</div><div class="form-actions"><button class="btn btn-primary" type="submit">Add faculty</button></div></form></div></section>
@@ -470,22 +509,49 @@
       return page('Academic access unavailable', 'Account permissions', alertBox('This account role is not permitted to access academic operations.', true));
     }
     const manager = canManageRegistrations();
+    const group = schoolTypeGroup();
+    if (['primary', 'secondary', 'combined'].includes(group)) {
+      const levels = group === 'primary' ? ['Primary 1','Primary 2','Primary 3','Primary 4','Primary 5','Primary 6']
+        : group === 'secondary' ? ['JSS 1','JSS 2','JSS 3','SS 1','SS 2','SS 3']
+          : ['Primary 1','Primary 2','Primary 3','Primary 4','Primary 5','Primary 6','JSS 1','JSS 2','JSS 3','SS 1','SS 2','SS 3'];
+      const title = group === 'primary' ? 'Primary subjects and classes' : group === 'secondary' ? 'Secondary subjects and classes' : 'Primary and secondary subjects';
+      const content = `<div class="welcome-row"><div><div class="eyebrow">School-level academics</div><h2>${title}</h2><p>Subject seeding is restricted to the levels supported by your registered school type.</p></div><button class="btn btn-outline" data-refresh-school-subjects>Refresh</button></div>
+        ${isAdmin() ? `<section class="panel"><div class="panel-header"><h3>Seed subjects for a level</h3></div><div class="panel-body"><form id="subject-seed-form"><div class="form-grid"><div class="field"><label for="subject-seed-level">Level</label><select id="subject-seed-level" name="level" required><option value="">Choose level</option>${levels.map(level => `<option value="${h(level)}">${h(level)}</option>`).join('')}</select></div></div><div class="form-actions"><button class="btn btn-primary" type="submit">Seed level subjects</button></div></form></div></section>` : ''}
+        <section class="panel" style="margin-top:16px"><div class="panel-header"><h3>${role() === 'student' ? 'Subjects for your level' : 'School subjects'}</h3></div><div id="school-subject-list" class="table-wrap"><div class="skeleton"></div></div></section>`;
+      page(title, 'Subjects, classes and school-level teaching', content);
+      await loadSchoolSubjects();
+      return;
+    }
     const content = `<div class="welcome-row"><div><div class="eyebrow">Academic operations</div><h2>${role() === 'student' ? 'Course offerings' : 'Calendar, programmes and registrations'}</h2><p>Offerings depend on an existing course, programme, session, and semester.</p></div><button class="btn btn-outline" data-refresh-academics>Refresh</button></div>
       ${isAdmin() ? `<div class="dashboard-grid">
         <section class="panel"><div class="panel-header"><h3>Academic session</h3></div><div class="panel-body"><form id="academic-session-form"><div class="form-grid">${field('Name', 'name', { required: true })}${field('Code', 'code', { required: true })}${field('Start date', 'startDate', { type: 'date', required: true })}${field('End date', 'endDate', { type: 'date', required: true })}${selectField('Status', 'status', ['draft','upcoming','active','closed'].map(value => ({ value, label: value })), true)}</div><div class="form-actions"><button class="btn btn-primary" type="submit">Create session</button></div></form></div></section>
         <section class="panel"><div class="panel-header"><h3>Semester</h3></div><div class="panel-body"><form id="semester-form"><div class="form-grid">${selectField('Academic session', 'academicSession', optionRows(state.sessions, '_id', item => `${item.name} (${item.code})`), true)}${field('Name', 'name', { required: true })}${field('Code', 'code', { required: true })}${field('Start date', 'startDate', { type: 'date', required: true })}${field('End date', 'endDate', { type: 'date', required: true })}${selectField('Status', 'status', ['draft','upcoming','active','closed'].map(value => ({ value, label: value })), true)}</div><div class="form-actions"><button class="btn btn-primary" type="submit">Create semester</button></div></form></div></section>
         <section class="panel"><div class="panel-header"><h3>Programme</h3></div><div class="panel-body"><form id="programme-form"><div class="form-grid">${selectField('Faculty', 'faculty', optionRows(state.faculties, '_id', 'name'), true)}${selectField('Department', 'department', optionRows(state.departments, '_id', 'name'), true)}${field('Programme name', 'name', { required: true })}${field('Code', 'code', { required: true })}${selectField('Level', 'level', ['diploma','undergraduate','postgraduate','masters','doctoral'].map(value => ({ value, label: value })), true)}${field('Duration (semesters)', 'durationSemesters', { type: 'number', min: 1, required: true })}</div><div class="form-actions"><button class="btn btn-primary" type="submit">Create programme</button></div></form></div></section>
       </div>` : ''}
-      ${isAdmin() ? `<section class="panel" style="margin-top:16px"><div class="panel-header"><h3>Seed subjects and course starters</h3></div><div class="panel-body"><p>Primary and JSS subjects combine the England curriculum with Nigerian NERDC references. Senior-secondary starters need local NERDC review. All school-level subjects are marked for review. University starters are generic templates, not accredited courses: NUC accreditation applies to specific programmes at specific institutions, so import the approved programme curriculum and its NUC CCMAS reference.</p><form id="subject-seed-form"><div class="form-grid"><div class="field"><label for="subject-seed-level">Level</label><select id="subject-seed-level" name="level" required><option value="">Choose level</option>${['Primary 1','Primary 2','Primary 3','Primary 4','Primary 5','Primary 6','JSS 1','JSS 2','JSS 3','SS 1','SS 2','SS 3','100L','200L','300L','400L','500L','600L'].map(level => `<option value="${h(level)}">${h(level)}</option>`).join('')}</select></div></div><div class="form-actions"><button class="btn btn-secondary" type="submit">Seed selected level</button></div></form><div id="school-subject-list" class="table-wrap"></div></div></section>` : ''}
+      ${isAdmin() && group === 'higher_education' ? `<section class="panel" style="margin-top:16px"><div class="panel-header"><h3>University course templates</h3><button class="btn btn-sm btn-secondary" data-seed-curriculum>Generate university template courses</button></div><div class="panel-body"><p>Templates are generic examples, not accredited curriculum. Review and replace them with your approved programme curriculum.</p></div></section>` : ''}
       ${role() === 'student' ? `<section class="panel" style="margin-top:16px"><div class="panel-header"><div><h3>Curriculum for your level</h3><span class="muted">Core and elective course requirements</span></div></div><div id="student-curriculum-list" class="table-wrap"><div class="skeleton"></div></div></section>` : ''}
       ${!isAdmin() ? '<section class="panel" style="margin-top:16px"><div class="panel-header"><h3>Subjects for your level</h3></div><div id="school-subject-list" class="table-wrap"><div class="skeleton"></div></div></section>' : ''}
-      <section class="panel" style="margin-top:16px"><div class="panel-header"><h3>Course offering</h3>${isAdmin() ? '<button class="btn btn-sm btn-secondary" data-seed-curriculum>Generate university template courses</button>' : ''}</div>${isAdmin() ? `<div class="panel-body"><form id="academic-offering-form"><div class="form-grid">${selectField('Course', 'course', optionRows(state.courses, '_id', item => `${item.courseId} — ${item.name}`), true)}${selectField('Programme', 'programme', optionRows(state.programmes, '_id', item => `${item.code} — ${item.name}`), true)}${selectField('Session', 'academicSession', optionRows(state.sessions, '_id', item => `${item.code} — ${item.name}`), true)}${selectField('Semester', 'semester', optionRows(state.semesters, '_id', item => `${item.name} (${item.code})`), true)}${selectField('Lecturer', 'lecturer', optionRows(state.staff, '_id', item => `${item.firstName} ${item.lastName}`))}${field('Capacity', 'capacity', { type: 'number', min: 1, required: true })}${selectField('Status', 'status', ['draft','open','closed','cancelled'].map(value => ({ value, label: value })), true)}</div><div class="form-actions"><button class="btn btn-primary" type="submit">Create offering</button></div></form></div>` : ''}<div id="offering-list" class="table-wrap"><div class="skeleton"></div></div></section>
+      ${group === 'higher_education' ? `<section class="panel" style="margin-top:16px"><div class="panel-header"><h3>Course offerings</h3></div>${isAdmin() ? `<div class="panel-body"><form id="academic-offering-form"><div class="form-grid">${selectField('Course', 'course', optionRows(state.courses, '_id', item => `${item.courseId} — ${item.name}`), true)}${selectField('Programme', 'programme', optionRows(state.programmes, '_id', item => `${item.code} — ${item.name}`), true)}${selectField('Session', 'academicSession', optionRows(state.sessions, '_id', item => `${item.code} — ${item.name}`), true)}${selectField('Semester', 'semester', optionRows(state.semesters, '_id', item => `${item.name} (${item.code})`), true)}${selectField('Lecturer', 'lecturer', optionRows(state.staff, '_id', item => `${item.firstName} ${item.lastName}`))}${field('Capacity', 'capacity', { type: 'number', min: 1, required: true })}${selectField('Status', 'status', ['draft','open','closed','cancelled'].map(value => ({ value, label: value })), true)}</div><div class="form-actions"><button class="btn btn-primary" type="submit">Create offering</button></div></form></div>` : ''}<div id="offering-list" class="table-wrap"><div class="skeleton"></div></div></section>` : ''}
       ${role() === 'student' ? `<section class="panel" style="margin-top:16px"><div class="panel-header"><h3>My course registrations</h3><span class="muted">Requests require school approval</span></div><div id="student-course-registration-list" class="table-wrap"><div class="skeleton"></div></div></section>` : ''}
       <div class="dashboard-grid" style="margin-top:16px"><section class="panel"><div class="panel-header"><h3>Sessions and semesters</h3></div><div id="academic-calendar-list" class="table-wrap"></div></section><section class="panel"><div class="panel-header"><h3>Programmes</h3></div><div id="programme-list" class="table-wrap"></div></section></div>
       ${manager ? `<section class="panel" style="margin-top:16px"><div class="panel-header"><h3>Course registrations</h3></div><div id="registration-list" class="table-wrap"></div></section>` : ''}`;
     page('Academic workspace', 'Sessions, programmes and courses', content);
       window.EdvoraAttendance.panel();
     await loadAcademics();
+  }
+
+  async function loadSchoolSubjects() {
+    const target = document.getElementById('school-subject-list');
+    if (!target) return;
+    try {
+      const data = await SchoolApi.request('/academics/subjects');
+      const subjects = data.subjects || [];
+      target.innerHTML = subjects.length
+        ? `<table><thead><tr><th>Subject</th><th>Level</th><th>Code</th><th>Curriculum reference</th></tr></thead><tbody>${subjects.map(subject => `<tr><td>${h(subject.name)}</td><td>${h(subject.level)}</td><td>${h(subject.code)}</td><td>${h(subject.framework || 'School-defined')}</td></tr>`).join('')}</tbody></table>`
+        : emptyTable([], 'No subjects have been configured for this school yet.');
+    } catch (error) {
+      target.innerHTML = alertBox(error.message, true);
+    }
   }
 
   async function loadAcademics() {
@@ -856,15 +922,6 @@
       return result;
     }
 
-    function parseOptionalJson(value, label) {
-      if (!value.trim()) return undefined;
-      try {
-        return JSON.parse(value);
-      } catch (_) {
-        throw new Error(`${label} must be valid JSON`);
-      }
-    }
-
     function openPlatformSubscription(tenantId) {
       SchoolApi.request(`/tenants/platform/${encodeURIComponent(tenantId)}/subscription`).then(data => {
         const subscription = data.subscription || {};
@@ -873,8 +930,7 @@
           ${selectField('Status', 'status', ['trial','active','past_due','cancelled','expired'].map(value => ({ value, label: value })), true)}
           ${field('Trial ends at', 'trialEndsAt', { type: 'datetime-local' })}
           ${field('Current period ends at', 'currentPeriodEndsAt', { type: 'datetime-local' })}
-          ${field('Limits JSON', 'limits', { textarea: true, full: true, value: JSON.stringify(subscription.limits || {}, null, 2) })}
-          ${field('Features JSON', 'features', { textarea: true, full: true, value: JSON.stringify(subscription.features || [], null, 2) })}
+          <p class="muted full">Privileges and usage limits are fixed by the billing plan and applied to all schools on that tier.</p>
         </div>`, { tenantId, subscriptionId: subscription._id });
         const form = document.getElementById('tenant-subscription-form');
         form.elements.plan.value = subscription.plan || 'trial';
@@ -1059,6 +1115,10 @@
     document.addEventListener('click', async event => {
       if (event.target.closest('[data-close-workspace-modal]')) {
         event.target.closest('.modal-backdrop')?.remove();
+        return;
+      }
+      if (event.target.closest('[data-refresh-school-subjects]')) {
+        await loadSchoolSubjects();
         return;
       }
       const action = event.target.closest('[data-seed]');
@@ -1362,7 +1422,8 @@
         'assignment-create-form','attendance-form','material-form','exam-create-form',
         'invoice-create-form','faculty-edit-form','department-edit-form','course-edit-form','department-course-form',
         'student-edit-form','staff-edit-form','staff-student-edit-form','grade-submission-form',
-        'invoice-payment-form','tenant-subscription-form'
+        'invoice-payment-form','tenant-subscription-form','school-deletion-otp-form',
+        'school-deletion-verify-form','school-deletion-submit-form'
       ];
       if (!known.includes(id) && id !== 'assignment-submit-form') return;
       event.preventDefault();
@@ -1501,20 +1562,12 @@
           form.reset();
           await loadAcademics();
         } else if (id === 'subject-seed-form') {
-          if (/^[1-6]00L$/.test(data.level)) {
-            const seeded = await SchoolApi.request('/academics/seed-curriculum', {
-              method: 'POST',
-              body: JSON.stringify({ levels: [data.level] })
-            });
-            SchoolApp.toast(`${seeded.coursesCreated} sample courses and ${seeded.offeringsCreated} offerings added for ${data.level}`);
-          } else {
-            const seeded = await SchoolApi.request('/academics/seed-subjects', {
-              method: 'POST',
-              body: JSON.stringify({ level: data.level })
-            });
-            SchoolApp.toast(`${seeded.created} subjects added for ${seeded.level}; ${seeded.framework}`);
-          }
-          await renderAcademics();
+          const seeded = await SchoolApi.request('/academics/seed-subjects', {
+            method: 'POST',
+            body: JSON.stringify({ level: data.level })
+          });
+          SchoolApp.toast(`${seeded.created} subjects added for ${seeded.level}; ${seeded.framework}`);
+          await loadSchoolSubjects();
         } else if (id === 'assignment-create-form') {
           data.maxScore = Number(data.maxScore);
           if (data.dueAt) data.dueAt = new Date(data.dueAt).toISOString();
@@ -1615,16 +1668,36 @@
         } else if (id === 'tenant-subscription-form') {
           const context = JSON.parse(form.closest('.modal-backdrop').dataset.context || '{}');
           const payload = { plan: data.plan, status: data.status };
-          const limits = parseOptionalJson(data.limits, 'Limits');
-          const features = parseOptionalJson(data.features, 'Features');
-          if (limits !== undefined) payload.limits = limits;
-          if (features !== undefined) payload.features = features;
           if (data.trialEndsAt) payload.trialEndsAt = new Date(data.trialEndsAt).toISOString();
           if (data.currentPeriodEndsAt) payload.currentPeriodEndsAt = new Date(data.currentPeriodEndsAt).toISOString();
           await SchoolApi.request(`/tenants/platform/${encodeURIComponent(context.tenantId)}/subscription`, { method: 'PATCH', body: JSON.stringify(payload) });
           SchoolApp.toast('Subscription updated');
           form.closest('.modal-backdrop')?.remove();
           await SchoolApp.refreshPlatform();
+        } else if (id === 'school-deletion-otp-form') {
+          await SchoolApi.request('/school-deletion/request/otp', {
+            method: 'POST',
+            body: JSON.stringify({ password: data.password })
+          });
+          openFormModal('Verify school email', 'school-deletion-verify-form', `<div class="form-grid">${field('Six-digit code sent to the registered school email', 'code', { inputmode: 'numeric', pattern: '[0-9]{6}', minlength: 6, maxlength: 6, required: true })}</div>`, {}, 'Verify code');
+          form.reset();
+          SchoolApp.toast('Verification code sent');
+        } else if (id === 'school-deletion-verify-form') {
+          const verified = await SchoolApi.request('/school-deletion/request/verify', {
+            method: 'POST',
+            body: JSON.stringify({ code: data.code })
+          });
+          const registeredName = document.querySelector('#school-deletion-otp-form')?.dataset.schoolName || '';
+          openFormModal('Submit school deletion request', 'school-deletion-submit-form',
+            `<input type="hidden" name="challengeToken" value="${h(verified.challengeToken)}"><div class="form-grid">${field('Exact registered school name', 'schoolName', { value: registeredName, required: true })}${field('School registration number', 'registrationNumber', { required: true })}${field('Reason for deletion (30–2000 characters)', 'reason', { textarea: true, minlength: 30, maxlength: 2000, full: true, required: true })}</div><p class="muted">This request will be sent to the platform administrator for review. The school is not deleted until it is approved.</p>`, {}, 'Send for approval');
+        } else if (id === 'school-deletion-submit-form') {
+          const result = await SchoolApi.request('/school-deletion/request', {
+            method: 'POST',
+            body: JSON.stringify(data)
+          });
+          form.closest('.modal-backdrop')?.remove();
+          SchoolApp.toast(result.emailSent === false ? 'Request submitted, but the platform notification email could not be sent.' : 'Deletion request submitted for platform approval.', result.emailSent === false ? 'error' : 'success');
+          await renderSettings();
         } else if (id === 'assignment-submit-form') {
           const file = form.elements.file?.files?.[0];
           const text = data.text;

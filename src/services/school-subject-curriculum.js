@@ -1,3 +1,5 @@
+const { normalizeSchoolType } = require('./school-type');
+
 const PRIMARY_SOURCE = 'https://nerdc.gov.ng/content_manager/nursery_primary.html';
 const JUNIOR_SOURCE = 'https://nerdc.gov.ng/content_manager/jss1-3.html';
 const UK_PRIMARY_SOURCE = 'https://www.gov.uk/government/publications/national-curriculum-in-england-primary-curriculum';
@@ -86,11 +88,12 @@ for (let year = 1; year <= 3; year += 1) {
 const slug = (value) => value.toUpperCase().replace(/[^A-Z0-9]+/g, '-').replace(/^-|-$/g, '');
 
 const schoolTypeAllowsLevel = (schoolType, level) => {
+  const type = normalizeSchoolType(schoolType);
   if (level.startsWith('Primary ')) {
-    return ['Primary school', 'Nursery/Primary', 'Primary and Secondary'].includes(schoolType);
+    return ['primary', 'combined'].includes(type);
   }
   if (level.startsWith('JSS ') || level.startsWith('SS ')) {
-    return ['Secondary school', 'Primary and Secondary'].includes(schoolType);
+    return ['secondary', 'combined'].includes(type);
   }
   return false;
 };

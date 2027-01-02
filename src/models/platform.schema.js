@@ -12,11 +12,12 @@ const plan = new Schema({
   studentLimit: { type: Number, required: true, min: 0 },
   staffLimit: { type: Number, min: 0, default: 10 },
   courseLimit: { type: Number, min: 0, default: 50 },
+  features: [{ type: String, trim: true }],
   trialDays: { type: Number, default: 30, min: 0, max: 365 }
 }, opts);
 
 const platformPayment = new Schema({
-  tenant: { ...tenantRef, required: true },
+  tenant: tenantRef,
   plan: String,
   amountMinor: { type: Number, required: true, min: 1 },
   currency: { type: String, default: 'NGN' },
@@ -45,7 +46,7 @@ const announcement = new Schema({
 }, opts);
 
 const audit = new Schema({
-  actor: { type: Schema.Types.ObjectId, ref: 'Admin', required: true },
+  actor: { type: Schema.Types.ObjectId, ref: 'Admin', default: null },
   actorEmail: String,
   action: { type: String, required: true, index: true },
   tenant: tenantRef,
@@ -54,7 +55,7 @@ const audit = new Schema({
 }, opts);
 
 const planTransfer = new Schema({
-  tenant: { ...tenantRef, required: true },
+  tenant: tenantRef,
   plan: { type: String, required: true },
   months: { type: Number, required: true },
   amountMinor: { type: Number, required: true },

@@ -3,6 +3,7 @@ const router = require('express').Router();
 const mongoose = require('mongoose');
 const { isAuthenticated, requireRole } = require('../middlewares/isAuth');
 const { requireTenant } = require('../middlewares/tenant');
+const { requireActiveSubscription, requireFeature } = require('../middlewares/subscription');
 const Support = require('../models/support.schema');
 const Offering = require('../models/course-offering.schema');
 const Registration = require('../models/course-registration.schema');
@@ -65,13 +66,13 @@ require('../models/exam.schema');
 require('../models/academic-session.schema');
 require('../models/semester.schema');
 
-router.get('/results/pending', requireRole('admin'), run(async (req, res) => {
+router.get('/results/pending', requireRole('admin'), requireActiveSubscription, requireFeature('exams'), run(async (req, res) => {
   const results = await Result.find({ tenant: req.tenantId, published: false, approvalStatus: { $ne: 'draft' } }).sort({ updatedAt: 1 }).limit(500)
     .populate('exam', 'title maxScore').populate('student', 'Firstname Lastname studentId');
   res.json({ results });
 }));
 
-router.post('/results/approve', requireRole('admin'), run(async (req, res) => {
+router.post('/results/approve', requireRole('admin'), requireActiveSubscription, requireFeature('exams'), run(async (req, res) => {
   const items = (Array.isArray(req.body?.results) ? req.body.results : []).filter((r) => mongoose.isValidObjectId(r?.id));
   if (!items.length) return res.status(400).json({ message: 'Select at least one result' });
   // Matching the score means a mark changed after the admin looked at it is not approved
@@ -82,7 +83,7 @@ router.post('/results/approve', requireRole('admin'), run(async (req, res) => {
   res.json({ approved: outcome.modifiedCount });
 }));
 
-router.get('/transcript', requireRole('student', 'admin', 'registrar', 'exam_officer'), run(async (req, res) => {
+router.get('/transcript', requireRole('student', 'admin', 'registrar', 'exam_officer'), requireActiveSubscription, requireFeature('exams'), run(async (req, res) => {
   const filter = req.auth.role === 'student' ? { _id: req.auth.id } : { studentId: String(req.query.studentId || '') };
   const student = await Student.findOne({ ...filter, tenant: req.tenantId }).select('Firstname Lastname studentId');
   if (!student) return res.status(404).json({ message: 'Student not found' });

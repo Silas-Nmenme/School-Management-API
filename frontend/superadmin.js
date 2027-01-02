@@ -4,6 +4,21 @@
   const day = (d) => d ? new Date(d).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) : 'Not set';
   const naira = (minor) => `₦${(Number(minor || 0) / 100).toLocaleString('en-NG')}`;
   const words = (s) => h(String(s || 'none').replace(/_/g, ' '));
+  const featureNames = {
+    lms: 'Learning materials',
+    assignments: 'Assignments',
+    attendance: 'Attendance',
+    exams: 'Exams and results',
+    reports: 'Advanced reports',
+    bulk_tools: 'Bulk imports, exports, and invoicing'
+  };
+  const planFeatures = {
+    trial: ['lms', 'assignments', 'attendance'],
+    basic: [],
+    standard: ['lms', 'assignments', 'attendance'],
+    premium: ['lms', 'assignments', 'attendance', 'exams', 'reports'],
+    enterprise: ['lms', 'assignments', 'attendance', 'exams', 'reports', 'bulk_tools']
+  };
   const api = (path, method, body) => SchoolApi.request(path, method ? { method, body: JSON.stringify(body) } : undefined);
   const toast = (message, type = 'success') => {
     const n = document.createElement('div');
@@ -55,7 +70,7 @@
           + field('Staff limit', 'staffLimit', `type="number" min="0" required value="${p?.staffLimit ?? 10}"`)
           + field('Course limit', 'courseLimit', `type="number" min="0" required value="${p?.courseLimit ?? 50}"`)
           + (key === 'trial' ? field('Trial length (days)', 'trialDays', `type="number" min="0" max="365" required value="${p?.trialDays ?? 30}"`) : '')
-          + '<label><input type="checkbox" name="applyToExisting"> Apply these limits to schools already on the plan</label>', 'Save plan', `data-key="${key}"`));
+          + `<p class="muted full"><strong>Included privileges:</strong> ${planFeatures[key].map((feature) => featureNames[feature]).join(', ') || 'Core school management'}. Tier privileges are fixed and updates apply to current subscribers.</p>`, 'Save plan', `data-key="${key}"`));
       }).join('');
       const setup = plans.some((p) => p.key !== 'trial' && p.priceMinor > 0) ? '' : panel('Schools cannot see any plans yet', '<p>Load suggested plans, then edit the prices and limits to what you want to charge.</p><button class="btn btn-primary" data-sa-starters>Load starter plans</button>');
       return setup + await EdvoraBilling.platformSection() + panel('Overdue accounts', table(['School', 'Plan', 'Status', 'Ended', ''], od.items.filter((s) => s.tenant).map((s) => [
@@ -72,7 +87,7 @@
         ['Type', h([p.schoolType, p.ownership].filter(Boolean).join(', ') || 'Not given')], ['Contact person', h(p.contactPersonName || 'Not given')],
         ['Address', h([a.street, a.city, a.state, a.country].filter(Boolean).join(', ') || 'Not given')], ['Registered', day(t.createdAt)]];
       return `<h2>${h(t.name)}</h2>`
-        + panel('Profile', table(['Field', 'Value'], facts, '') + `<div class="toolbar-actions" style="margin-top:12px">${actions.map((x) => `<button class="btn btn-sm btn-secondary" data-sa-action="${x}" data-id="${h(t._id)}">${x[0].toUpperCase()}${x.slice(1)}</button>`).join('')}</div>`)
+        + panel('Profile', table(['Field', 'Value'], facts, '') + `<div class="toolbar-actions" style="margin-top:12px">${actions.map((x) => `<button class="btn btn-sm btn-secondary" data-sa-action="${x}" data-id="${h(t._id)}">${x[0].toUpperCase()}${x.slice(1)}</button>`).join('')}<button class="btn btn-sm btn-danger" data-sa-delete-school="${h(t._id)}" data-school-name="${h(t.name)}">Permanently delete school</button></div>`)
         + panel('Plan', `<p>${words(s.plan)}, ${words(s.status)}. ${s.plan === 'trial' ? `Trial ends ${day(s.trialEndsAt)}` : `Paid until ${day(s.currentPeriodEndsAt)}`}. ${d.totals.students} of ${s.limits?.students ?? 'no limit'} students.</p>`
           + (s.plan === 'trial' ? form('trial', field('Extend trial by (days)', 'days', 'type="number" min="1" max="180" required'), 'Extend trial', `data-id="${h(t._id)}"`) : ''))
         + panel('Subscription payments to the platform', table(['Date', 'Amount', 'Plan', 'Method', 'Reference', 'Covers until'], d.payments.map((x) => [day(x.paidAt), naira(x.amountMinor), words(x.plan), words(x.method), h(x.reference), day(x.periodEnd)]), 'No subscription payments recorded.')
@@ -82,6 +97,17 @@
           + table(['Name', 'Email', 'Role or ID'], u.items.map((x) => [h(x.name || `${x.firstName || x.Firstname || ''} ${x.lastName || x.Lastname || ''}`), h(x.email), h(x.role || x.studentId || '')]), 'No users of this type.') + pager(u, 'users'))
         + panel('Support tickets', table(['Subject', 'Status', 'Updated'], d.tickets.map((x) => [h(x.subject), words(x.status), day(x.updatedAt)]), 'No tickets.'))
         + panel('Super admin activity', table(['When', 'By', 'What happened'], d.activity.map((x) => [day(x.createdAt), h(x.actorEmail), h(x.summary)]), 'No actions recorded for this school yet.'));
+    },
+    async deletions() {
+      const d = await api('/platform/deletion-requests');
+      return panel('School deletion requests', table(['School', 'Requested by', 'Reason', 'Identity checks', 'Submitted', 'Actions'], d.items.map((item) => [
+        h(item.tenant?.name || item.schoolName || 'School unavailable'),
+        h(item.requestedBy?.email || item.requesterEmail || 'redacted'),
+        h(item.reason || 'No reason retained'),
+        item.identityVerifiedAt ? 'Email + registration details verified' : 'Unverified',
+        day(item.createdAt),
+        `<button class="btn btn-sm btn-danger" data-sa-approve-deletion="${h(item._id)}" data-school-name="${h(item.tenant?.name || item.schoolName)}">Review and approve</button> <button class="btn btn-sm btn-outline" data-sa-reject-deletion="${h(item._id)}">Reject</button>`
+      ]), 'No deletion requests are awaiting review.'));
     },
     async tickets() {
       const filter = params().get('status') || '';
@@ -116,7 +142,7 @@
     if (SchoolApp.getRole() !== (isHelp ? 'admin' : 'superadmin')) return SchoolApp.navigate('login');
     const requested = params().get('tab');
     const tab = isHelp ? 'helpdesk' : Object.hasOwn(views, requested) && requested !== 'helpdesk' ? requested : 'charts';
-    const nav = isHelp ? '' : `<div class="toolbar-actions" style="margin-bottom:16px">${[['charts', 'Charts'], ['billing', 'Plans and billing'], ['tickets', 'Tickets'], ['announcements', 'Announcements'], ['audit', 'Audit log']].map(([k, l]) => `<a class="btn btn-sm ${k === tab ? 'btn-primary' : 'btn-outline'}" href="#/console?tab=${k}">${l}</a>`).join('')}</div>`;
+    const nav = isHelp ? '' : `<div class="toolbar-actions" style="margin-bottom:16px">${[['charts', 'Charts'], ['billing', 'Plans and billing'], ['deletions', 'Deletion requests'], ['tickets', 'Tickets'], ['announcements', 'Announcements'], ['audit', 'Audit log']].map(([k, l]) => `<a class="btn btn-sm ${k === tab ? 'btn-primary' : 'btn-outline'}" href="#/console?tab=${k}">${l}</a>`).join('')}</div>`;
     const items = isHelp ? [{ route: 'admin', icon: '◫', label: 'Overview' }] : [{ route: 'platform', icon: '◎', label: 'Schools' }];
     if (isHelp) items.push({ route: 'announcements', icon: '▣', label: 'Announcements' });
     document.getElementById('app').innerHTML = SchoolApp.shell(isHelp ? 'Platform help' : 'Platform administration', isHelp ? 'School administrator' : 'Super administrator', items, isHelp ? 'Administrator' : 'Super administrator', `${nav}<div id="sa-view"><div class="skeleton"></div></div>`);
@@ -149,14 +175,30 @@
   }
 
   document.addEventListener('click', async (event) => {
-    const el = event.target.closest('[data-sa-starters],[data-sa-page],[data-sa-users],[data-sa-action],[data-sa-remind]');
+    const el = event.target.closest('[data-sa-starters],[data-sa-page],[data-sa-users],[data-sa-action],[data-sa-remind],[data-sa-approve-deletion],[data-sa-reject-deletion],[data-sa-delete-school]');
     if (!el) return;
-    const { saPage, saUsers, saAction, saRemind, id } = el.dataset;
+    const { saPage, saUsers, saAction, saRemind, id, saApproveDeletion, saRejectDeletion, saDeleteSchool, schoolName } = el.dataset;
     try {
       if ('saStarters' in el.dataset) { const d = await api('/platform/plans/starters', 'POST', {}); toast(`${d.added} plan(s) added. Check the prices.`); }
       if (saPage) { const [k, n] = saPage.split(':'); pages[k] = Number(n); }
       if (saUsers) { userType = saUsers; pages.users = 1; }
       if (saAction && !await act(id, saAction)) return;
+      if (saApproveDeletion) {
+        const target = document.getElementById('sa-view');
+        target.innerHTML = `<h2>Approve deletion: ${h(schoolName)}</h2>${form('deletion-otp', field('Current super-admin password', 'password', 'type="password" required'), 'Send approval code', `data-id="${h(saApproveDeletion)}"`)}<button class="btn btn-outline" data-sa-page="deletions:1">Cancel</button>`;
+        return;
+      }
+      if (saRejectDeletion) {
+        const reason = window.prompt('Why are you rejecting this deletion request?');
+        if (reason === null) return;
+        await api(`/platform/deletion-requests/${saRejectDeletion}/reject`, 'POST', { reason });
+        toast('Deletion request rejected.');
+      }
+      if (saDeleteSchool) {
+        const target = document.getElementById('sa-view');
+        target.innerHTML = `<h2>Delete school: ${h(schoolName)}</h2>${form('school-delete-otp', field('Current super-admin password', 'password', 'type="password" required'), 'Send verification code', `data-id="${h(saDeleteSchool)}"`)}<button class="btn btn-outline" data-sa-page="school:1">Cancel</button>`;
+        return;
+      }
       if (saRemind) { el.disabled = true; const d = await api(`/platform/schools/${saRemind}/reminder`, 'POST', {}); toast(d.emailSent ? 'Reminder sent.' : 'The email could not be sent.', d.emailSent ? 'success' : 'error'); }
       await refresh();
     } catch (error) { toast(error.message, 'error'); el.disabled = false; }
@@ -171,7 +213,7 @@
     button.disabled = true;
     try {
       const calls = {
-        plan: () => api(`/platform/plans/${key}`, 'PUT', { ...body, applyToExisting: fd.has('applyToExisting') }),
+        plan: () => api(`/platform/plans/${key}`, 'PUT', body),
         gateway: () => api(`/platform/schools/${id}/gateway`, 'PUT', body),
         trial: () => api(`/platform/schools/${id}/trial`, 'POST', body),
         payment: () => api(`/platform/schools/${id}/payments`, 'POST', body),
@@ -180,6 +222,29 @@
         'new-ticket': () => api('/helpdesk/tickets', 'POST', body),
         'school-reply': () => api(`/helpdesk/tickets/${id}/reply`, 'POST', body)
       };
+      if (el.dataset.saForm === 'deletion-otp') {
+        await api(`/platform/deletion-requests/${id}/otp`, 'POST', { password: body.password });
+        const requestId = id;
+        document.getElementById('sa-view').innerHTML = `<h2>Confirm deletion request</h2>${form('deletion-approve', field('Six-digit code sent to your super-admin email', 'code', 'inputmode="numeric" pattern="[0-9]{6}" maxlength="6" required') + field('Exact registered school name', 'schoolName', 'required') + field('School registration number', 'registrationNumber', 'required'), 'Approve permanent deletion', `data-id="${h(requestId)}"`)}<a class="btn btn-outline" href="#/console?tab=deletions">Cancel</a>`;
+        return;
+      }
+      if (el.dataset.saForm === 'deletion-approve') {
+        await api(`/platform/deletion-requests/${id}/approve`, 'POST', body);
+        toast('Approved school data has been deleted.');
+        location.hash = '#/console?tab=deletions';
+        return;
+      }
+      if (el.dataset.saForm === 'school-delete-otp') {
+        await api(`/platform/schools/${id}/delete-otp`, 'POST', { password: body.password });
+        document.getElementById('sa-view').innerHTML = `<h2>Confirm permanent deletion</h2>${form('school-delete-confirm', field('Six-digit code sent to your super-admin email', 'code', 'inputmode="numeric" pattern="[0-9]{6}" maxlength="6" required') + field('Exact registered school name', 'schoolName', 'required'), 'Delete school and all its data', `data-id="${h(id)}"`)}<a class="btn btn-outline" href="#/console?tab=school&id=${h(params().get('id') || '')}">Cancel</a>`;
+        return;
+      }
+      if (el.dataset.saForm === 'school-delete-confirm') {
+        await api(`/platform/schools/${id}/delete`, 'POST', body);
+        toast('School and school data permanently deleted.');
+        location.hash = '#/console?tab=deletions';
+        return;
+      }
       const d = await calls[el.dataset.saForm]();
       toast(`Saved.${emailNote(d.emailSent)}`);
       await refresh();

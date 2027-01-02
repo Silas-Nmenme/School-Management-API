@@ -8,6 +8,7 @@ const { Plan, PlanTransfer, PlatformSetting, PlatformPayment } = require('../mod
 const { handle, fail, text, whole, school, applyPlanPayment, paged } = require('./platform.controller');
 const { audit, notify, notifyOwners } = require('../services/platform.service');
 const { emailStudent, money } = require('../services/student-mail');
+const { featuresForPlan } = require('../services/plan-entitlements');
 
 const OPEN = ['issued', 'partially_paid', 'overdue'];
 const account = (body = {}) => {
@@ -100,7 +101,8 @@ const savePlatformBank = handle(async (req) => {
 
 const myBilling = handle(async (req) => {
   const [plans, subscription, setting, transfers, payments] = await Promise.all([
-    Plan.find({ key: { $ne: 'trial' }, priceMinor: { $gt: 0 } }).sort({ priceMinor: 1 }).lean(),
+    Plan.find({ key: { $ne: 'trial' }, priceMinor: { $gt: 0 } }).sort({ priceMinor: 1 }).lean()
+      .then((plans) => plans.map((plan) => ({ ...plan, features: featuresForPlan(plan.key) }))),
     Subscription.findOne({ tenant: req.tenantId }).lean(),
     PlatformSetting.findOne({ key: 'main' }).lean(),
     PlanTransfer.find({ tenant: req.tenantId }).sort({ createdAt: -1 }).limit(20).lean(),

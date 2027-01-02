@@ -31,6 +31,7 @@ const subscriptionSchema = new mongoose.Schema({
     type: String,
     trim: true
   }],
+  entitlementsVersion: { type: Number, default: 0 },
   providerCustomerId: String,
   providerSubscriptionId: String
 }, {

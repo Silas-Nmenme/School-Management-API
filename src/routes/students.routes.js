@@ -2,7 +2,7 @@ const express = require('express');
 const {  loginStudent, changeStudentPassword, forgetPassword, verifyOtp, resetPassword, logoutStudent, getStudentCount, getProfile, updateProfile, getCourses, getGrades, getExams, getRecentActivity, registerForCourse, unregisterForCourse, registerForExams, clearExamRegistrations, getLibraryResources, submitSupportRequest } = require('../controller/students.controller.js');
 const { isAuthenticated } = require('../middlewares/isAuth.js');
 const { requireRole } = require('../middlewares/isAuth.js');
-const { requireActiveSubscription } = require('../middlewares/subscription');
+const { requireActiveSubscription, requireFeature } = require('../middlewares/subscription');
 const { rateLimit } = require('../middlewares/rate-limit');
 const router = express.Router();
 
@@ -25,13 +25,13 @@ router.get('/student-count', getStudentCount);
 router.get('/profile', ...studentOnly, getProfile);
 router.put('/profile', ...studentOnly, updateProfile);
 router.get('/courses', ...studentOnly, getCourses);
-router.get('/grades', ...studentOnly, getGrades);
-router.get('/exams', ...studentOnly, getExams);
+router.get('/grades', ...studentOnly, requireActiveSubscription, requireFeature('exams'), getGrades);
+router.get('/exams', ...studentOnly, requireActiveSubscription, requireFeature('exams'), getExams);
 router.get('/recent-activity', ...studentOnly, getRecentActivity);
 router.post('/courses/register', ...studentOnly, registerForCourse);
 router.delete('/courses/unregister', ...studentOnly, unregisterForCourse);
-router.post('/exams/register', ...studentOnly, registerForExams);
-router.delete('/exams/clear', ...studentOnly, clearExamRegistrations);
+router.post('/exams/register', ...studentOnly, requireActiveSubscription, requireFeature('exams'), registerForExams);
+router.delete('/exams/clear', ...studentOnly, requireActiveSubscription, requireFeature('exams'), clearExamRegistrations);
 router.get('/library', ...studentOnly, getLibraryResources);
 router.post('/support', ...studentOnly, submitSupportRequest);
 

@@ -1,10 +1,18 @@
 const router = require('express').Router();
 const { requireSuperAdmin } = require('../middlewares/superadmin');
 const c = require('../controller/platform.controller');
+const deletion = require('../controller/tenant-deletion.controller');
+const { rateLimit } = require('../middlewares/rate-limit');
 
 router.use(requireSuperAdmin);
 router.get('/charts', c.charts);
 router.get('/schools/:tenantId', c.details);
+router.post('/schools/:tenantId/delete-otp', rateLimit({ max: 5 }), deletion.platformDeleteOtp);
+router.post('/schools/:tenantId/delete', rateLimit({ max: 5 }), deletion.deleteSchoolDirectly);
+router.get('/deletion-requests', deletion.listDeletionRequests);
+router.post('/deletion-requests/:requestId/otp', rateLimit({ max: 5 }), deletion.requestApprovalOtp);
+router.post('/deletion-requests/:requestId/approve', rateLimit({ max: 5 }), deletion.approveDeletionRequest);
+router.post('/deletion-requests/:requestId/reject', deletion.rejectDeletionRequest);
 router.get('/schools/:tenantId/users', c.users);
 router.post('/schools/:tenantId/trial', c.extendTrial);
 router.post('/schools/:tenantId/payments', c.recordPayment);

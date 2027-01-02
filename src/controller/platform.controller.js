@@ -6,6 +6,7 @@ const Staff = require('../models/staff.schema');
 const Student = require('../models/student.schema');
 const { Plan, PlatformPayment, PlatformTicket, Announcement, AuditLog } = require('../models/platform.schema');
 const { audit, notify, planAccess } = require('../services/platform.service');
+const { featuresForPlan } = require('../services/plan-entitlements');
 
 const DAY = 86400000;
 const fail = (status, message) => Object.assign(new Error(message), { status });
@@ -127,7 +128,10 @@ const legacyStatus = handle(async (req) => {
 });
 
 // ---- Plans, renewals, overdue ----
-const listPlans = handle(async () => ({ plans: await Plan.find().sort({ priceMinor: 1 }).lean() }));
+const listPlans = handle(async () => ({
+  plans: (await Plan.find().sort({ priceMinor: 1 }).lean())
+    .map((plan) => ({ ...plan, features: featuresForPlan(plan.key) }))
+}));
 
 const savePlan = handle(async (req) => {
   const b = req.body || {};
@@ -140,23 +144,21 @@ const savePlan = handle(async (req) => {
     studentLimit: whole(b.studentLimit, 0, 1000000, 'Student limit'),
     trialDays: whole(b.trialDays ?? 30, 0, 365, 'Trial days'),
     staffLimit: whole(b.staffLimit ?? 10, 0, 100000, 'Staff limit'),
-    courseLimit: whole(b.courseLimit ?? 50, 0, 100000, 'Course limit')
+    courseLimit: whole(b.courseLimit ?? 50, 0, 100000, 'Course limit'),
+    features: featuresForPlan(key)
   };
   const plan = await Plan.findOneAndUpdate({ key }, update, { new: true, upsert: true, runValidators: true, setDefaultsOnInsert: true });
-  let schoolsUpdated = 0;
-  if (b.applyToExisting === true) {
-    schoolsUpdated = (await Subscription.updateMany({ plan: key }, planAccess(plan))).modifiedCount;
-  }
+  const schoolsUpdated = (await Subscription.updateMany({ plan: key }, planAccess(plan))).modifiedCount;
   await audit(req, 'plan.save', null, `${key}: NGN ${price} per month, ${plan.studentLimit} students, ${plan.trialDays} trial days; ${schoolsUpdated} schools updated`);
   return { plan, schoolsUpdated };
 });
 
 // Suggested starting plans. Only adds the ones not saved yet; the owner can edit every value.
 const starters = [
-  { key: 'basic', priceMinor: 1500000, studentLimit: 300, staffLimit: 30, courseLimit: 200 },
-  { key: 'standard', priceMinor: 3500000, studentLimit: 1000, staffLimit: 100, courseLimit: 600 },
-  { key: 'premium', priceMinor: 7500000, studentLimit: 3000, staffLimit: 300, courseLimit: 2000 },
-  { key: 'enterprise', priceMinor: 15000000, studentLimit: 10000, staffLimit: 1000, courseLimit: 10000 }
+  { key: 'basic', priceMinor: 1500000, studentLimit: 300, staffLimit: 30, courseLimit: 200, features: featuresForPlan('basic') },
+  { key: 'standard', priceMinor: 3500000, studentLimit: 1000, staffLimit: 100, courseLimit: 600, features: featuresForPlan('standard') },
+  { key: 'premium', priceMinor: 7500000, studentLimit: 3000, staffLimit: 300, courseLimit: 2000, features: featuresForPlan('premium') },
+  { key: 'enterprise', priceMinor: 15000000, studentLimit: 10000, staffLimit: 1000, courseLimit: 10000, features: featuresForPlan('enterprise') }
 ];
 const addStarterPlans = handle(async (req) => {
   const existing = await Plan.distinct('key');

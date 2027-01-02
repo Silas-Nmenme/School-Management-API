@@ -134,6 +134,17 @@ test('requireFeature rejects an unavailable feature', () => {
   assert.equal(res.statusCode, 403);
 });
 
+test('requireFeature treats an empty entitlement list as no optional features', () => {
+  const req = { subscription: { features: [] } };
+  const res = {
+    statusCode: 200,
+    status(code) { this.statusCode = code; return this; },
+    json(payload) { this.payload = payload; return this; }
+  };
+  requireFeature('lms')(req, res, () => assert.fail('next should not be called'));
+  assert.equal(res.statusCode, 403);
+});
+
 test('tenant membership enforces unique tenant and user identity', () => {
   const indexes = TenantMembership.schema.indexes();
   assert.ok(indexes.some(([fields, options]) =>

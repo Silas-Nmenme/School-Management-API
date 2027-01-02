@@ -55,6 +55,15 @@
     return 'home';
   }
 
+  function schoolTypeGroup() {
+    const type = String(state.tenant?.profile?.schoolType || '').trim().toLowerCase();
+    if (['primary school', 'nursery/primary', 'nursery and primary', 'primary'].includes(type)) return 'primary';
+    if (['secondary school', 'secondary'].includes(type)) return 'secondary';
+    if (['primary and secondary', 'primary & secondary'].includes(type)) return 'combined';
+    if (['university', 'polytechnic', 'college', 'training centre', 'training center'].includes(type)) return 'higher_education';
+    return null;
+  }
+
   function replaceRoute(route) {
     history.replaceState(history.state, '', `${location.pathname}${location.search}#/${route}`);
   }
@@ -347,7 +356,7 @@
 
   async function renderPlatform() {
     if (!isAuthenticated(['superadmin'])) return navigate('login');
-    const content = `<div class="welcome-row"><div><div class="eyebrow">Platform</div><h2>Institution network</h2><p>Review school onboarding, subscriptions, and account access across the platform.</p></div><button class="btn btn-primary" data-action="refresh-platform">Refresh</button></div><div id="platform-content"></div><section class="panel"><div class="panel-header"><h3>Registered schools</h3><span id="platform-school-count" class="muted"></span></div><div class="toolbar" style="padding:14px"><input id="platform-school-search" type="search" placeholder="Search school, portal ID, or email" aria-label="Search schools"><select id="platform-school-status" aria-label="Filter schools by status"><option value="all">All statuses</option><option value="pending">Pending</option><option value="active">Active</option><option value="suspended">Suspended</option><option value="deactivated">Deactivated</option><option value="rejected">Rejected</option></select><select id="platform-school-plan" aria-label="Filter schools by plan"><option value="">All plans</option><option value="trial">Trial</option><option value="basic">Basic</option><option value="standard">Standard</option><option value="premium">Premium</option><option value="enterprise">Enterprise</option></select><select id="platform-school-billing" aria-label="Filter schools by billing"><option value="">Any billing state</option><option value="overdue">Overdue</option><option value="active">Paid and active</option><option value="trial">On trial</option></select></div><div id="platform-schools" class="table-wrap"><div class="skeleton"></div></div></section>`;
+    const content = `<div class="welcome-row"><div><div class="eyebrow">Platform</div><h2>Institution network</h2><p>Review school onboarding, subscriptions, and account access across the platform.</p></div><div class="toolbar-actions"><a class="btn btn-outline" href="#/console?tab=deletions">Deletion requests</a><button class="btn btn-primary" data-action="refresh-platform">Refresh</button></div></div><div id="platform-content"></div><section class="panel"><div class="panel-header"><h3>Registered schools</h3><span id="platform-school-count" class="muted"></span></div><div class="toolbar" style="padding:14px"><input id="platform-school-search" type="search" placeholder="Search school, portal ID, or email" aria-label="Search schools"><select id="platform-school-status" aria-label="Filter schools by status"><option value="all">All statuses</option><option value="pending">Pending</option><option value="active">Active</option><option value="suspended">Suspended</option><option value="deactivated">Deactivated</option><option value="rejected">Rejected</option></select><select id="platform-school-plan" aria-label="Filter schools by plan"><option value="">All plans</option><option value="trial">Trial</option><option value="basic">Basic</option><option value="standard">Standard</option><option value="premium">Premium</option><option value="enterprise">Enterprise</option></select><select id="platform-school-billing" aria-label="Filter schools by billing"><option value="">Any billing state</option><option value="overdue">Overdue</option><option value="active">Paid and active</option><option value="trial">On trial</option></select></div><div id="platform-schools" class="table-wrap"><div class="skeleton"></div></div></section>`;
     app.innerHTML = shell('Platform administration', 'Super administrator', [
       { route: 'platform', icon: '◎', label: 'Schools' },
       { route: 'applications', icon: '▧', label: 'Global applications' }
@@ -409,7 +418,7 @@
     const pagination = state.platformPagination;
     const count = document.getElementById('platform-school-count');
     if (count) count.textContent = `${pagination.total || 0} institutions`;
-    const table = tenants.length ? `<div class="table-wrap"><table><thead><tr><th>Institution</th><th>Identifier</th><th>Status</th><th>Actions</th></tr></thead><tbody>${tenants.map(t => `<tr><td><button type="button" class="link-button" data-platform-school="${escapeHtml(t._id)}">${escapeHtml(t.name)}</button><br><span class="muted">${escapeHtml(t.contactEmail || '')}</span></td><td><code>${escapeHtml(t.slug)}</code></td><td>${statusBadge(t.status)}</td><td><div class="toolbar-actions">${t.status === 'pending' ? `<button class="btn btn-sm btn-outline" data-tenant-status="${escapeHtml(t._id)}" data-status="rejected">Reject</button>` : ''}${t.status === 'active' ? `<button class="btn btn-sm btn-secondary" data-tenant-status="${escapeHtml(t._id)}" data-status="suspended">Suspend</button><button class="btn btn-sm btn-outline" data-tenant-status="${escapeHtml(t._id)}" data-status="deactivated">Deactivate</button>` : `<button class="btn btn-sm btn-secondary" data-tenant-status="${escapeHtml(t._id)}" data-status="active">${t.status === 'pending' ? 'Approve' : 'Reactivate'}</button>`}<button class="btn btn-sm btn-outline" data-provision="${escapeHtml(t._id)}">Provision admin</button><button class="btn btn-sm btn-outline" data-tenant-subscription="${escapeHtml(t._id)}">Subscription</button><button class="btn btn-sm btn-outline" data-tenant-memberships="${escapeHtml(t._id)}">Members</button></div></td></tr>`).join('')}</tbody></table></div>` : `<div class="empty"><div><div class="empty-icon">◎</div>${pagination.total ? 'No schools on this page.' : 'No schools match these filters.'}</div></div>`;
+    const table = tenants.length ? `<div class="table-wrap"><table><thead><tr><th>Institution</th><th>Identifier</th><th>Status</th><th>Actions</th></tr></thead><tbody>${tenants.map(t => `<tr><td><button type="button" class="link-button" data-platform-school="${escapeHtml(t._id)}">${escapeHtml(t.name)}</button><br><span class="muted">${escapeHtml(t.contactEmail || '')}</span></td><td><code>${escapeHtml(t.slug)}</code></td><td>${statusBadge(t.status)}</td><td><div class="toolbar-actions">${t.status === 'pending' ? `<button class="btn btn-sm btn-outline" data-tenant-status="${escapeHtml(t._id)}" data-status="rejected">Reject</button>` : ''}${t.status === 'active' ? `<button class="btn btn-sm btn-secondary" data-tenant-status="${escapeHtml(t._id)}" data-status="suspended">Suspend</button><button class="btn btn-sm btn-outline" data-tenant-status="${escapeHtml(t._id)}" data-status="deactivated">Deactivate</button>` : `<button class="btn btn-sm btn-secondary" data-tenant-status="${escapeHtml(t._id)}" data-status="active">${t.status === 'pending' ? 'Approve' : 'Reactivate'}</button>`}<button class="btn btn-sm btn-outline" data-provision="${escapeHtml(t._id)}">Provision admin</button><button class="btn btn-sm btn-outline" data-tenant-subscription="${escapeHtml(t._id)}">Subscription</button><button class="btn btn-sm btn-outline" data-tenant-memberships="${escapeHtml(t._id)}">Members</button><button class="btn btn-sm btn-danger" data-platform-delete="${escapeHtml(t._id)}">Delete school</button></div></td></tr>`).join('')}</tbody></table></div>` : `<div class="empty"><div><div class="empty-icon">◎</div>${pagination.total ? 'No schools on this page.' : 'No schools match these filters.'}</div></div>`;
     const pages = pagination.pages || 0;
     const pager = pages > 1 ? `<div class="toolbar-actions" style="justify-content:flex-end;padding:12px"><button class="btn btn-sm btn-outline" data-platform-page="${pagination.page - 1}" ${pagination.page <= 1 ? 'disabled' : ''}>Previous</button><span class="muted">Page ${pagination.page} of ${pages}</span><button class="btn btn-sm btn-outline" data-platform-page="${pagination.page + 1}" ${pagination.page >= pages ? 'disabled' : ''}>Next</button></div>` : '';
     target.innerHTML = table + pager;
@@ -429,6 +438,12 @@
 
   function openProvisionModal(id) {
     openModal('Provision school administrator', `<form id="provision-form"><div class="form-grid"><div class="field"><label>Name</label><input name="name" required></div><div class="field"><label>Email</label><input name="email" type="email" required></div><div class="field full"><label>Temporary password</label><input name="password" type="password" minlength="8" required></div></div><div class="modal-footer"><button type="button" class="btn btn-secondary" data-close-modal>Cancel</button><button type="submit" class="btn btn-primary">Provision</button></div></form>`, id);
+  }
+
+  function openPlatformDeleteModal(id) {
+    const tenant = state.platformTenants.find(item => String(item._id) === String(id));
+    if (!tenant) return toast('School details are unavailable. Refresh the list and try again.', 'error');
+    openModal('Permanently delete school', `<p class="muted">This permanently removes all school data and uploaded files. Only redacted billing and audit evidence is retained.</p><form id="platform-delete-otp-form"><div class="field"><label>Current super-admin password</label><input name="password" type="password" required></div><div class="modal-footer"><button type="button" class="btn btn-secondary" data-close-modal>Cancel</button><button class="btn btn-danger">Send verification code</button></div></form>`, { type: 'delete-school', tenantId: tenant._id, name: tenant.name });
   }
 
   async function openPlatformSchool(id) {
@@ -482,11 +497,11 @@
 
   async function renderAdmin() {
     if (!isAuthenticated(['admin'])) return navigate('login');
-    app.innerHTML = shell('Management dashboard', 'School administration', [
+    const schoolGroup = schoolTypeGroup();
+    const schoolNavigation = [
       { route: 'admin', icon: '◫', label: 'Overview' },
       { route: 'setup', icon: '✓', label: 'School setup' },
       { route: 'people', icon: '◎', label: 'People' },
-      { route: 'catalogue', icon: '▦', label: 'Catalogues' },
       { route: 'applications', icon: '▧', label: 'Applications' },
       { route: 'academics', icon: '◷', label: 'Academics' },
       { route: 'lms', icon: '▤', label: 'Learning' },
@@ -498,7 +513,15 @@
       { route: 'requests', icon: '✉', label: 'Requests' },
       { route: 'reports', icon: '▤', label: 'Reports' },
       { route: 'settings', icon: '⚙', label: 'Settings' }
-    ], 'School administrator', `<div id="admin-content"><div class="metric-grid"><div class="skeleton"></div><div class="skeleton"></div><div class="skeleton"></div><div class="skeleton"></div></div></div>`);
+    ];
+    if (schoolGroup === 'higher_education') schoolNavigation.splice(3, 0, { route: 'catalogue', icon: '▦', label: 'Faculties & departments' });
+    const schoolTitle = {
+      primary: ['Primary school dashboard', 'Learners, classes and school operations'],
+      secondary: ['Secondary school dashboard', 'Students, learning and examinations'],
+      combined: ['Primary and secondary dashboard', 'Whole-school operations across both levels'],
+      higher_education: ['Higher education dashboard', 'Faculties, programmes and academic operations']
+    }[schoolGroup] || ['School management dashboard', 'School administration'];
+    app.innerHTML = shell(schoolTitle[0], schoolTitle[1], schoolNavigation, 'School administrator', `<div id="admin-content"><div class="metric-grid"><div class="skeleton"></div><div class="skeleton"></div><div class="skeleton"></div><div class="skeleton"></div></div></div>`);
     try {
       const [overviewResult, approvalsResult] = await Promise.allSettled([
         SchoolApi.request('/admin/dashboard/overview'),
@@ -511,7 +534,34 @@
       const approvalsNote = approvalsResult.status === 'rejected'
         ? `<p class="muted">${escapeHtml(approvalsResult.reason.message)}</p>`
         : pendingApprovals === null ? '<p class="muted">Results awaiting approval count is unavailable.</p>' : '';
-      app.querySelector('#admin-content').innerHTML = `<div class="welcome-row"><div><div class="eyebrow">Management overview</div><h2>Good ${new Date().getHours() < 12 ? 'morning' : 'afternoon'}.</h2><p>Monitor your institution’s admissions, teaching, examinations, and fees.</p></div><button class="btn btn-primary" data-action="open-user-modal">Add student or staff</button></div><div class="metric-grid">${metricCard('Students', data.totalStudents, 'ST')}${metricCard('Active courses', data.activeCourses, 'CO')}${metricCard('Staff members', data.staffMembers, 'SF')}${metricCard('Pending applications', data.pendingApplications, 'AP')}${metricCard('Course requests to review', data.pendingCourseRegistrations, 'CR')}${metricCard('Results awaiting approval', pendingApprovals ?? '—', '✓')}${metricCard('Open fee invoices', data.openInvoices, '₦')}${metricCard('Upcoming examinations', data.upcomingExams, 'EX')}</div><div class="dashboard-grid"><div class="panel"><div class="panel-header"><h3>Recent applications</h3><button class="btn btn-sm btn-secondary" data-route="applications">View all</button></div><div class="table-wrap">${applicationsTable(data.recentApplications || [])}</div></div><div class="panel"><div class="panel-header"><h3>Operational summary</h3></div><div class="panel-body"><p><strong>${data.totalApplications}</strong> applications received</p><p><strong>${data.pendingCourseRegistrations}</strong> course registration requests need review.</p><p><strong>${pendingApprovals ?? '—'}</strong> results are waiting for approval.</p><p><strong>${data.openInvoices}</strong> invoices remain open.</p>${approvalsNote}<div class="toolbar-actions"><button class="btn btn-sm btn-outline" data-route="academics">Review course requests</button><button class="btn btn-sm btn-outline" data-route="approvals">Review results</button><button class="btn btn-sm btn-outline" data-route="payments">Open finance</button></div></div></div></div>`;
+      const dashboardViews = {
+        primary: {
+          intro: 'Keep learner records, class groups and school operations in view.',
+          metrics: [['Learners', data.totalStudents, 'ST'], ['Classes', data.activeCourses, 'CL'], ['Teaching staff', data.staffMembers, 'SF'], ['Admissions to review', data.pendingApplications, 'AP'], ['Open fee invoices', data.openInvoices, '₦']],
+          panelTitle: 'Primary school priorities',
+          panel: `<p><strong>${data.totalApplications}</strong> admissions received</p><p><strong>${data.pendingApplications}</strong> applications need attention.</p><p><strong>${data.openInvoices}</strong> fee invoices remain open.</p><button class="btn btn-sm btn-outline" data-route="people">Manage learners and staff</button> <button class="btn btn-sm btn-outline" data-route="academics">Open class subjects</button>`
+        },
+        secondary: {
+          intro: 'Focus on secondary-level learning, examinations and student progression.',
+          metrics: [['Students', data.totalStudents, 'ST'], ['Active classes', data.activeCourses, 'CL'], ['Staff members', data.staffMembers, 'SF'], ['Pending applications', data.pendingApplications, 'AP'], ['Upcoming examinations', data.upcomingExams, 'EX'], ['Results for approval', pendingApprovals ?? '—', '✓']],
+          panelTitle: 'Learning and assessment',
+          panel: `<p><strong>${data.pendingCourseRegistrations}</strong> learning requests need review.</p><p><strong>${pendingApprovals ?? '—'}</strong> results await approval.</p><p><strong>${data.upcomingExams}</strong> examinations are scheduled.</p><button class="btn btn-sm btn-outline" data-route="exams">Manage examinations</button> <button class="btn btn-sm btn-outline" data-route="approvals">Review results</button>`
+        },
+        combined: {
+          intro: 'Coordinate primary and secondary programmes in one school-wide view.',
+          metrics: [['Students', data.totalStudents, 'ST'], ['Classes and courses', data.activeCourses, 'CL'], ['Staff members', data.staffMembers, 'SF'], ['Admissions', data.pendingApplications, 'AP'], ['Open invoices', data.openInvoices, '₦'], ['Upcoming examinations', data.upcomingExams, 'EX']],
+          panelTitle: 'Whole-school operations',
+          panel: `<p><strong>${data.totalApplications}</strong> admissions received.</p><p><strong>${data.pendingCourseRegistrations}</strong> academic requests need review.</p><p><strong>${pendingApprovals ?? '—'}</strong> results await approval.</p><button class="btn btn-sm btn-outline" data-route="people">Manage school community</button> <button class="btn btn-sm btn-outline" data-route="academics">Open academics</button>`
+        },
+        higher_education: {
+          intro: 'Monitor admissions, teaching, examinations, and fees.',
+          metrics: [['Students', data.totalStudents, 'ST'], ['Active courses', data.activeCourses, 'CO'], ['Staff members', data.staffMembers, 'SF'], ['Pending applications', data.pendingApplications, 'AP'], ['Course requests to review', data.pendingCourseRegistrations, 'CR'], ['Results awaiting approval', pendingApprovals ?? '—', '✓'], ['Open fee invoices', data.openInvoices, '₦'], ['Upcoming examinations', data.upcomingExams, 'EX']],
+          panelTitle: 'Academic operations',
+          panel: `<p><strong>${data.totalApplications}</strong> applications received</p><p><strong>${data.pendingCourseRegistrations}</strong> course registration requests need review.</p><p><strong>${pendingApprovals ?? '—'}</strong> results are waiting for approval.</p><p><strong>${data.openInvoices}</strong> invoices remain open.</p>${approvalsNote}<div class="toolbar-actions"><button class="btn btn-sm btn-outline" data-route="academics">Review course requests</button><button class="btn btn-sm btn-outline" data-route="approvals">Review results</button><button class="btn btn-sm btn-outline" data-route="payments">Open finance</button></div>`
+        }
+      };
+      const view = dashboardViews[schoolGroup] || dashboardViews.higher_education;
+      app.querySelector('#admin-content').innerHTML = `<div class="welcome-row"><div><div class="eyebrow">${escapeHtml(schoolTitle[0])}</div><h2>Good ${new Date().getHours() < 12 ? 'morning' : 'afternoon'}.</h2><p>${escapeHtml(view.intro)}</p></div><button class="btn btn-primary" data-action="open-user-modal">Add student or staff</button></div><div class="metric-grid">${view.metrics.map(([label, value, icon]) => metricCard(label, value, icon)).join('')}</div><div class="dashboard-grid"><div class="panel"><div class="panel-header"><h3>Recent admissions</h3><button class="btn btn-sm btn-secondary" data-route="applications">View all</button></div><div class="table-wrap">${applicationsTable(data.recentApplications || [])}</div></div><div class="panel"><div class="panel-header"><h3>${escapeHtml(view.panelTitle)}</h3></div><div class="panel-body">${view.panel}</div></div></div>`;
       window.EdvoraBilling.overview();
     } catch (error) {
       app.querySelector('#admin-content').innerHTML = `<div class="empty"><div><div class="empty-icon">!</div>${escapeHtml(error.message)}</div></div>`;
@@ -897,6 +947,8 @@
     }
     const schoolDetailsButton = event.target.closest('[data-platform-school]');
     if (schoolDetailsButton) openPlatformSchool(schoolDetailsButton.dataset.platformSchool);
+    const deleteButton = event.target.closest('[data-platform-delete]');
+    if (deleteButton) openPlatformDeleteModal(deleteButton.dataset.platformDelete);
     const statusButton = event.target.closest('[data-tenant-status]');
     if (statusButton) updateTenantStatus(statusButton.dataset.tenantStatus, statusButton.dataset.status);
     const provisionButton = event.target.closest('[data-provision]');
@@ -946,6 +998,34 @@
   });
 
   document.addEventListener('submit', async event => {
+    if (event.target.id === 'platform-delete-otp-form') {
+      event.preventDefault();
+      const context = state.modal;
+      const password = new FormData(event.target).get('password');
+      const button = event.target.querySelector('button[type="submit"], button:not([type])');
+      button.disabled = true;
+      try {
+        const result = await SchoolApi.request(`/platform/schools/${encodeURIComponent(context.tenantId)}/delete-otp`, { method: 'POST', body: JSON.stringify({ password }) });
+        openModal('Confirm school deletion', `<p class="muted">A code was sent to your super-admin email. This action cannot be undone.</p><form id="platform-delete-confirm-form"><div class="field"><label>Verification code</label><input name="code" inputmode="numeric" pattern="[0-9]{6}" minlength="6" maxlength="6" required></div><div class="field"><label>Type the exact school name: ${escapeHtml(context.name)}</label><input name="schoolName" required></div><div class="modal-footer"><button type="button" class="btn btn-secondary" data-close-modal>Cancel</button><button class="btn btn-danger">Delete school and all its data</button></div></form>`, context);
+        toast(result.message || 'Verification code sent');
+      } catch (error) { toast(error.message, 'error'); button.disabled = false; }
+      return;
+    }
+    if (event.target.id === 'platform-delete-confirm-form') {
+      event.preventDefault();
+      const context = state.modal;
+      const body = Object.fromEntries(new FormData(event.target));
+      const button = event.target.querySelector('button[type="submit"], button:not([type])');
+      if (!window.confirm(`Permanently delete ${context.name} and all its school data?`)) return;
+      button.disabled = true;
+      try {
+        const result = await SchoolApi.request(`/platform/schools/${encodeURIComponent(context.tenantId)}/delete`, { method: 'POST', body: JSON.stringify(body) });
+        closeModal();
+        toast(result.message || 'School permanently deleted');
+        await loadPlatform();
+      } catch (error) { toast(error.message, 'error'); button.disabled = false; }
+      return;
+    }
     if (event.target.id === 'assignment-submit-form') {
       event.preventDefault();
       const data = new FormData(event.target);
@@ -1037,7 +1117,7 @@
     });
   }
 
-  window.SchoolApp = { shell, toast, escapeHtml, isAuthenticated, getRole, navigate, currentHash, updateNotificationCount, refreshPlatform: loadPlatform };
+  window.SchoolApp = { shell, toast, escapeHtml, isAuthenticated, getRole, getSchoolType: () => state.tenant?.profile?.schoolType || '', navigate, currentHash, updateNotificationCount, refreshPlatform: loadPlatform };
   window.addEventListener('hashchange', router);
   router();
 })();

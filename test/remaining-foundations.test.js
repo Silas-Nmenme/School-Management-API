@@ -5,6 +5,7 @@ const FileAsset = require('../src/models/file-asset.schema');
 const Invoice = require('../src/models/invoice.schema');
 const Payment = require('../src/models/payment.schema');
 const { PlanTransfer } = require('../src/models/platform.schema');
+const DeletionRequest = require('../src/models/deletion-request.schema');
 const Exam = require('../src/models/exam.schema');
 const ExamAttempt = require('../src/models/exam-attempt.schema');
 const ExamResult = require('../src/models/exam-result.schema');
@@ -39,6 +40,16 @@ test('plan transfer indexes retain tenant lookups without duplicate key patterns
   assert.ok(pendingIndex);
   assert.equal(pendingIndex[1].unique, true);
   assert.deepEqual(pendingIndex[1].partialFilterExpression, { status: 'pending' });
+});
+
+test('only one active deletion request can exist per tenant', () => {
+  const index = DeletionRequest.schema.indexes()
+    .find(([fields]) => fields.tenant === 1 && Object.keys(fields).length === 1);
+  assert.ok(index);
+  assert.equal(index[1].unique, true);
+  assert.deepEqual(index[1].partialFilterExpression, {
+    status: { $in: ['pending', 'purging', 'purge_failed'] }
+  });
 });
 
 test('file assets are unique per tenant and storage key', () => {

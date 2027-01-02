@@ -2,6 +2,8 @@ const Subscription = require('../models/subscription.schema');
 const Student = require('../models/student.schema');
 const Staff = require('../models/staff.schema');
 const Course = require('../models/course.schema');
+const { Plan } = require('../models/platform.schema');
+const { ENTITLEMENTS_VERSION, featuresForPlan, limitsForPlan } = require('../services/plan-entitlements');
 
 const requireActiveSubscription = async (req, res, next) => {
   if (!req.tenantId) {
@@ -35,6 +37,16 @@ const requireActiveSubscription = async (req, res, next) => {
       });
     }
 
+    if ((subscription.entitlementsVersion || 0) < ENTITLEMENTS_VERSION) {
+      const plan = await Plan.findOne({ key: subscription.plan }).lean();
+      const limits = limitsForPlan(plan || { key: subscription.plan });
+      subscription.features = featuresForPlan(subscription.plan);
+      const currentLimits = subscription.limits?.toObject?.() || subscription.limits || {};
+      subscription.limits = { ...currentLimits, ...limits };
+      subscription.entitlementsVersion = ENTITLEMENTS_VERSION;
+      await subscription.save();
+    }
+
     req.subscription = subscription;
     next();
   } catch (error) {
@@ -44,7 +56,7 @@ const requireActiveSubscription = async (req, res, next) => {
 };
 
 const requireFeature = (feature) => (req, res, next) => {
-  if (!req.subscription || !req.subscription.features?.length || req.subscription.features.includes(feature)) {
+  if (!req.subscription || req.subscription.features?.includes(feature)) {
     return next();
   }
   return res.status(403).json({

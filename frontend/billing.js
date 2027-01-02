@@ -3,6 +3,7 @@
   const h = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
   const cash = (minor, currency = 'NGN') => `${h(currency)} ${(Number(minor || 0) / 100).toLocaleString('en-NG', { minimumFractionDigits: 2 })}`;
   const day = (d) => d ? new Date(d).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) : '-';
+  const featureNames = { lms: 'Learning materials', assignments: 'Assignments', attendance: 'Attendance', exams: 'Exams and results', reports: 'Advanced reports', bulk_tools: 'Bulk imports, exports, and invoicing' };
   const api = (path, method, body) => SchoolApi.request(path, method ? { method, body: JSON.stringify(body) } : undefined);
   const say = (m, t) => SchoolApp.toast(m, t);
   const role = () => SchoolApp.getRole();
@@ -121,7 +122,7 @@
       const missing = [!d.plans.length && 'plan prices', !d.bankAccount && 'the bank account to pay into'].filter(Boolean);
       target.innerHTML = panel('Current plan', `<p><strong>${h(s.plan || 'None')}</strong>, ${h(String(s.status || '').replace('_', ' '))}. ${s.plan === 'trial' ? 'Trial ends' : 'Paid until'} ${day(s.plan === 'trial' ? s.trialEndsAt : s.currentPeriodEndsAt)}.</p>`
           + table(['', 'Used', 'Limit'], ['students', 'staff', 'courses'].map((k) => [k, used[k] ?? 0, limits[k] ?? 'No limit']), ''))
-        + panel('Available plans', table(['Plan', 'Price per month', 'Students', 'Staff', 'Courses'], d.plans.map((p) => [`<strong>${h(p.key)}</strong>`, cash(p.priceMinor), p.studentLimit, p.staffLimit ?? 10, p.courseLimit ?? 50]), 'No plans have been published yet.'))
+        + panel('Available plans', table(['Plan', 'Price per month', 'Students', 'Staff', 'Courses', 'Included privileges'], d.plans.map((p) => [`<strong>${h(p.key)}</strong>`, cash(p.priceMinor), p.studentLimit, p.staffLimit ?? 10, p.courseLimit ?? 50, (p.features || []).map((feature) => h(featureNames[feature] || feature)).join(', ') || 'Core school management']), 'No plans have been published yet.'))
         + panel('Pay by bank transfer', missing.length ? `<p>You cannot pay yet: platform support still has to add ${missing.join(' and ')}.</p><button class="btn btn-sm btn-outline" data-route="helpdesk">Contact platform support</button>`
           : waiting ? '<p>We have your payment notice. Your plan changes as soon as it is confirmed, and you will get an email.</p>'
             : `<p>1. Transfer the money to this account.</p>${bank(d.bankAccount)}<p>2. Tell us you have paid.</p><form data-bl-form="plan-transfer"><div class="form-grid"><label class="field">Plan<select name="plan">${d.plans.map((p) => `<option value="${h(p.key)}">${h(p.key)}: ${cash(p.priceMinor)} per month</option>`).join('')}</select></label>${input('Months', 'months', 'type="number" min="1" max="36" value="1"')}${input('Name on the sending account', 'payerName', 'maxlength="100"')}${input('Transfer reference or session ID', 'reference', 'maxlength="100"')}</div><p class="muted">Send the monthly price multiplied by the number of months.</p><button class="btn btn-primary">I have made the payment</button></form>`)
