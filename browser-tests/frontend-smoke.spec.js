@@ -181,6 +181,8 @@ test('school administrator dashboard shows real operations metrics', async ({ pa
             openInvoices: 9,
             upcomingExams: 2
           }
+        : path === '/desk/results/pending'
+          ? { results: [{ _id: 'result-1' }, { _id: 'result-2' }] }
         : {};
     await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(data) });
   });
@@ -188,6 +190,7 @@ test('school administrator dashboard shows real operations metrics', async ({ pa
   await page.goto('/?school=greenfield#/admin');
   await expect(page.getByText('Course requests to review')).toBeVisible();
   await expect(page.getByText('Upcoming examinations')).toBeVisible();
+  await expect(page.locator('.metric-card').filter({ hasText: 'Results awaiting approval' })).toContainText('2');
   await expect(page.locator('.metric-card').filter({ hasText: 'Course requests to review' })).toContainText('3');
   await expect(page.locator('.metric-card').filter({ hasText: 'Open fee invoices' })).toContainText('9');
 });
@@ -396,6 +399,8 @@ test('student can request eligible courses, submit an exam, and pay an invoice',
       data = { grades: [] };
     } else if (path === '/students/recent-activity') {
       data = { recentActivity: [] };
+    } else if (path === '/tools/notifications') {
+      data = { unread: 1, items: [{ title: 'Library update', body: 'The library closes at 4 pm.', createdAt: '2026-01-01T12:00:00.000Z' }] };
     } else if (path === '/academics/sessions') {
       data = { sessions: [] };
     } else if (path === '/academics/semesters') {
@@ -482,6 +487,8 @@ test('student can request eligible courses, submit an exam, and pay an invoice',
   await page.goto('/?school=greenfield#/student');
   await expect(page.getByRole('heading', { name: 'Welcome, Jane Doe.' })).toBeVisible();
   await expect(page.getByText('Computing · Science')).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Notifications (1 unread)' })).toBeVisible();
+  await expect(page.getByText('The library closes at 4 pm.')).toBeVisible();
   await expect(page.getByText(/NGN 1,000\.00 outstanding across 1 invoice/)).toBeVisible();
 
   await page.goto('/?school=greenfield#/academics');
@@ -751,6 +758,31 @@ test('finance users are routed to invoicing without academic administration link
   await expect(page.locator('[data-route="academics"]')).toHaveCount(0);
   await page.getByRole('button', { name: 'Open finance' }).click();
   await expect(page.getByRole('heading', { name: 'Invoices and payments' })).toBeVisible();
+});
+
+test('teachers see their assigned course and class counts on the staff dashboard', async ({ page }) => {
+  await page.addInitScript(() => {
+    localStorage.setItem('userRole', 'teacher');
+    localStorage.setItem('token', 'teacher-test-token');
+    localStorage.setItem('tenantSlug', 'greenfield');
+  });
+  await page.route('https://school-management-api-zeta-two.vercel.app/api/**', async route => {
+    const path = new URL(route.request().url()).pathname.replace('/api', '');
+    const data = path === '/tenants/greenfield'
+      ? { tenant: { name: 'Greenfield College', settings: {} } }
+      : path === '/staff/dashboard'
+        ? { staff: { firstName: 'Ada', department: 'Science' } }
+        : path === '/desk/my-courses'
+          ? { courses: [{ code: 'BIO101', name: 'Biology', status: 'open', students: [{ _id: 'student-1' }, { _id: 'student-2' }] }] }
+          : {};
+    await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(data) });
+  });
+
+  await page.goto('/?school=greenfield#/staff');
+  await expect(page.getByRole('heading', { name: 'Ada.' })).toBeVisible();
+  await expect(page.locator('.metric-card').filter({ hasText: 'Assigned courses' })).toContainText('1');
+  await expect(page.locator('.metric-card').filter({ hasText: 'Enrolled students' })).toContainText('2');
+  await expect(page.getByRole('cell', { name: /BIO101 Biology/ })).toBeVisible();
 });
 
 test('mobile landing layout has no horizontal overflow', async ({ page }) => {

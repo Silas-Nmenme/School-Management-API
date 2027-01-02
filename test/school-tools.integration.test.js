@@ -3,8 +3,18 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const { spawn } = require('node:child_process');
 const path = require('node:path');
+const { parseCsv } = require('../src/controller/school-tools.controller');
 
 const base = process.env.TEST_MONGODB_URI;
+
+test('student CSV parser handles quoted fields and rejects malformed quotes', () => {
+  assert.deepEqual(parseCsv('firstName,lastName\r\nAda,"Obi, Jr"\r\n'), [
+    ['firstName', 'lastName'],
+    ['Ada', 'Obi, Jr']
+  ]);
+  assert.throws(() => parseCsv('firstName,lastName\nAda,"Obi'), { status: 400 });
+  assert.throws(() => parseCsv('firstName,lastName\nAda,"Obi"x'), { status: 400 });
+});
 
 test('school tools end to end', { skip: !base && 'TEST_MONGODB_URI not set', timeout: 90000 }, async (t) => {
   assert.match(base, /test/);
@@ -34,6 +44,11 @@ test('school tools end to end', { skip: !base && 'TEST_MONGODB_URI not set', tim
 
   await t.test('bulk upload admits students, reports bad rows and respects the plan limit', async () => {
     const csv = 'firstName,lastName,email,phone,age,level,department\nAda,"Obi, Jr",ada@test.io,08010000001,19,100L,Computer Science\nBad,Row,bad@test.io,08010000002,19,100L,Nowhere\nBola,Ade,bola@test.io,08010000003,20,200L,computer science\nChi,Eze,chi@test.io,08010000004,21,100L,Computer Science';
+    const preview = await call('head', 'POST', '/tools/students/import', { csv, preview: true });
+    assert.equal(preview.valid.length, 2, JSON.stringify(preview));
+    assert.equal(preview.failed.length, 2, JSON.stringify(preview));
+    assert.equal(await m('application').countDocuments(), 0, 'preview creates no applications');
+    assert.equal((await call('head', 'POST', '/tools/students/import', { csv: 'firstName,lastName,email,phone,age,level,department\n"Ada,Test,ada2@test.io,08010000005,19,100L,Computer Science', preview: true })).status, 400);
     const result = await call('head', 'POST', '/tools/students/import', { csv });
     assert.equal(result.created?.length, 2, JSON.stringify(result));
     assert.match(result.created[0].studentId, /^BET\d{6}$/);
@@ -41,6 +56,16 @@ test('school tools end to end', { skip: !base && 'TEST_MONGODB_URI not set', tim
     assert.match(result.failed[1].reason, /plan allows 2 students/);
     assert.equal(await m('application').countDocuments(), 2, 'failed rows leave nothing behind');
     assert.equal((await call(null, 'POST', '/tools/students/import', { csv })).status, 401);
+    assert.equal((await call('head', 'POST', '/tools/students/import', { csv: 'firstName,lastName,email,phone,age,level,department\nAda,Test,ada2@test.io,08010000005,0,100L,Computer Science', preview: true })).failed[0].reason, 'Age must be a whole number from 1 to 120');
+
+    await m('student').updateOne({ email: 'ada@test.io' }, { $set: { Firstname: '=SUM(1,1)' } });
+    const exported = await fetch(`http://127.0.0.1:${port}/api/tools/students/export`, { headers: { 'X-Tenant-Slug': 'bethel', Authorization: `Bearer ${who.head}` } });
+    assert.equal(exported.status, 200);
+    assert.match(exported.headers.get('content-disposition'), /attachment; filename="students\.csv"/);
+    const exportedCsv = await exported.text();
+    assert.match(exportedCsv, /studentId.*firstName/);
+    assert.match(exportedCsv, /'=SUM\(1,1\)/, 'spreadsheet formulas are escaped');
+    assert.doesNotMatch(exportedCsv, /Password123|mustChangePassword|password/i);
   });
 
   const ada = await m('student').findOne({ email: 'ada@test.io' });
@@ -57,6 +82,7 @@ test('school tools end to end', { skip: !base && 'TEST_MONGODB_URI not set', tim
     assert.equal((await call('ada', 'GET', '/tools/notifications')).unread, 1);
     await call('ada', 'POST', '/tools/notifications/read', {});
     assert.equal((await call('ada', 'GET', '/tools/notifications')).unread, 0);
+    assert.equal((await call('ada', 'GET', '/tools/students/export')).status, 403);
   });
 
   await t.test('online fees need the school\'s own payment account', async () => {

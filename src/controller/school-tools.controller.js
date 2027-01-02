@@ -14,6 +14,7 @@ const { acceptApplicationAndProvisionStudent } = require('../services/admission-
 
 const LEVELS = ['100L', '200L', '300L', '400L', '500L', '600L'];
 const ROW_LIMIT = 50;
+const IMPORT_REQUIRED = ['firstname', 'lastname', 'email', 'phone', 'age', 'level', 'department'];
 
 // ---- Bill a level or department at once ----
 const bulkInvoice = handle(async (req) => {
@@ -49,14 +50,22 @@ const bulkInvoice = handle(async (req) => {
 // ---- Add many students from a spreadsheet saved as CSV ----
 const parseCsv = (source) => {
   const rows = [[]];
-  let cell = '', quoted = false;
+  let cell = '', quoted = false, afterQuote = false;
   for (let i = 0; i < source.length; i += 1) {
     const c = source[i];
     if (quoted) {
-      if (c === '"' && source[i + 1] === '"') { cell += '"'; i += 1; } else if (c === '"') quoted = false; else cell += c;
-    } else if (c === '"') quoted = true;
-    else if (c === ',') { rows.at(-1).push(cell); cell = ''; } else if (c === '\n') { rows.at(-1).push(cell); cell = ''; rows.push([]); } else if (c !== '\r') cell += c;
+      if (c === '"' && source[i + 1] === '"') { cell += '"'; i += 1; } else if (c === '"') { quoted = false; afterQuote = true; } else cell += c;
+    } else if (afterQuote && c !== ',' && c !== '\n' && c !== '\r' && !/\s/.test(c)) {
+      throw Object.assign(new Error('Unexpected character after a quoted CSV field'), { status: 400 });
+    } else if (c === '"') {
+      if (cell || afterQuote) throw Object.assign(new Error('Unexpected quote in an unquoted CSV field'), { status: 400 });
+      quoted = true;
+    }
+    else if (c === ',') { rows.at(-1).push(cell); cell = ''; afterQuote = false; }
+    else if (c === '\n') { rows.at(-1).push(cell); cell = ''; afterQuote = false; rows.push([]); }
+    else if (c !== '\r' && !afterQuote) cell += c;
   }
+  if (quoted) throw Object.assign(new Error('The CSV contains an unclosed quoted field'), { status: 400 });
   rows.at(-1).push(cell);
   return rows.filter((row) => row.some((value) => value.trim()));
 };
@@ -65,40 +74,111 @@ const importStudents = handle(async (req) => {
   const rows = parseCsv(String(req.body?.csv || '').replace(/^\uFEFF/, ''));
   if (rows.length < 2) throw fail(400, 'The file needs a heading row and at least one student');
   const headings = rows[0].map((h) => h.trim().toLowerCase().replace(/[^a-z]/g, ''));
-  const required = ['firstname', 'lastname', 'email', 'phone', 'age', 'level', 'department'];
-  const missing = required.filter((name) => !headings.includes(name));
+  if (new Set(headings).size !== headings.length) throw fail(400, 'The CSV contains duplicate column headings');
+  const missing = IMPORT_REQUIRED.filter((name) => !headings.includes(name));
   if (missing.length) throw fail(400, `Missing columns: ${missing.join(', ')}`);
   if (rows.length - 1 > ROW_LIMIT) throw fail(400, `Upload at most ${ROW_LIMIT} students at a time`);
   const departments = await Department.find({ tenant: req.tenantId, isActive: true }).populate('faculty', 'name');
-  const created = [], failed = [];
+  const departmentByName = new Map(departments.map((department) => [department.name.toLowerCase(), department]));
+  const candidates = [], failed = [], seenEmails = new Set();
   for (let i = 1; i < rows.length; i += 1) {
-    const get = (name) => String(rows[i][headings.indexOf(name)] || '').trim();
-    let application;
+    const rowNumber = i + 1;
     try {
-      const empty = required.filter((name) => !get(name));
+      if (rows[i].length !== headings.length) throw new Error(`Expected ${headings.length} columns but found ${rows[i].length}`);
+      const get = (name) => String(rows[i][headings.indexOf(name)] || '').trim();
+      const empty = IMPORT_REQUIRED.filter((name) => !get(name));
       if (empty.length) throw new Error(`Missing ${empty.join(', ')}`);
       const email = get('email').toLowerCase();
       if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new Error('Email is not valid');
-      const department = departments.find((d) => d.name.toLowerCase() === get('department').toLowerCase());
+      if (seenEmails.has(email)) throw new Error('Email is duplicated in this file');
+      seenEmails.add(email);
+      const age = Number(get('age'));
+      if (!Number.isInteger(age) || age < 1 || age > 120) throw new Error('Age must be a whole number from 1 to 120');
+      const level = get('level').toUpperCase();
+      if (!LEVELS.includes(level)) throw new Error(`Level must be one of ${LEVELS.join(', ')}`);
+      const department = departmentByName.get(get('department').toLowerCase());
       if (!department) throw new Error('Department not found. Use the name exactly as listed.');
       if (!department.faculty) throw new Error(`${department.name} is not linked to a faculty. Fix it under Catalogues.`);
-      if (await Application.exists({ tenant: req.tenantId, email })) throw new Error('An application already exists for this email');
-      application = await Application.create({
-        tenant: req.tenantId, studentId: await generateStudentId(req), firstName: get('firstname'), lastName: get('lastname'), email,
-        phone: get('phone'), age: Number(get('age')), highSchool: 'Not provided (bulk upload)',
-        departmentId: department._id, departmentName: department.name, facultyId: department.faculty._id, facultyName: department.faculty.name,
-        course: get('course') || department.name
-      });
-      const result = await acceptApplicationAndProvisionStudent(req, application, { admissionLevel: get('level').toUpperCase(), remarks: 'Bulk upload' });
-      created.push({ row: i + 1, email, studentId: result.student.studentId, emailed: result.credentialsSent });
+      candidates.push({ row: rowNumber, get, email, age, level, department });
     } catch (error) {
-      // Leave nothing half made, so the row can be fixed and uploaded again
-      if (application && !application.studentAccount) await Application.deleteOne({ _id: application._id });
-      failed.push({ row: i + 1, reason: error.name === 'ValidationError' || error.statusCode || !error.code ? error.message : 'Could not save this student' });
+      failed.push({ row: rowNumber, reason: error.message });
     }
   }
-  return { created, failed };
+
+  const candidateEmails = candidates.map((candidate) => candidate.email);
+  const [existingApplications, existingStudents, currentStudents] = candidateEmails.length
+    ? await Promise.all([
+      Application.find({ tenant: req.tenantId, email: { $in: candidateEmails } }).distinct('email'),
+      Student.find({ tenant: req.tenantId, email: { $in: candidateEmails } }).distinct('email'),
+      Student.countDocuments({ tenant: req.tenantId })
+    ])
+    : [[], [], 0];
+  const existingEmails = new Set([...existingApplications, ...existingStudents].map((email) => email.toLowerCase()));
+  const limit = req.subscription?.limits?.students;
+  let remainingSlots = limit == null ? Infinity : Math.max(0, limit - currentStudents);
+  const ready = [];
+  for (const candidate of candidates) {
+    if (existingEmails.has(candidate.email)) {
+      failed.push({ row: candidate.row, reason: 'An application or student account already exists for this email' });
+    } else if (remainingSlots <= 0) {
+      failed.push({ row: candidate.row, reason: `Your plan allows ${limit} students. Upgrade under Plan and billing to admit more.` });
+    } else {
+      ready.push(candidate);
+      remainingSlots -= 1;
+    }
+  }
+
+  if (req.body?.preview === true) {
+    return {
+      preview: true,
+      valid: ready.map(({ row, email, department }) => ({ row, email, department: department.name })),
+      failed: failed.sort((a, b) => a.row - b.row)
+    };
+  }
+
+  const created = [];
+  for (const candidate of ready) {
+    let application;
+    try {
+      application = await Application.create({
+        tenant: req.tenantId, studentId: await generateStudentId(req), firstName: candidate.get('firstname'), lastName: candidate.get('lastname'), email: candidate.email,
+        phone: candidate.get('phone'), age: candidate.age, highSchool: 'Not provided (bulk upload)',
+        departmentId: candidate.department._id, departmentName: candidate.department.name, facultyId: candidate.department.faculty._id, facultyName: candidate.department.faculty.name,
+        course: candidate.get('course') || candidate.department.name
+      });
+      const result = await acceptApplicationAndProvisionStudent(req, application, { admissionLevel: candidate.level, remarks: 'Bulk upload' });
+      created.push({ row: candidate.row, email: candidate.email, studentId: result.student.studentId, emailed: result.credentialsSent });
+    } catch (error) {
+      if (application && !application.studentAccount) await Application.deleteOne({ _id: application._id });
+      failed.push({ row: candidate.row, reason: error.name === 'ValidationError' || error.statusCode || !error.code ? error.message : 'Could not save this student' });
+    }
+  }
+  return { created, failed: failed.sort((a, b) => a.row - b.row) };
 });
+
+const exportStudents = async (req, res) => {
+  try {
+    const students = await Student.find({ tenant: req.tenantId })
+      .select('studentId Firstname Lastname email phone age currentLevel')
+      .sort({ studentId: 1 })
+      .lean();
+    const columns = ['studentId', 'firstName', 'lastName', 'email', 'phone', 'age', 'level'];
+    const csvCell = (value) => {
+      let cell = String(value ?? '');
+      if (/^[\u0000-\u0020]*[=+\-@]/.test(cell)) cell = `'${cell}`;
+      return `"${cell.replace(/"/g, '""')}"`;
+    };
+    const lines = [columns, ...students.map((student) => [
+      student.studentId, student.Firstname, student.Lastname, student.email, student.phone, student.age, student.currentLevel
+    ])].map((row) => row.map(csvCell).join(','));
+    res.set('Content-Type', 'text/csv; charset=utf-8');
+    res.set('Content-Disposition', 'attachment; filename="students.csv"');
+    res.status(200).send(`\uFEFF${lines.join('\r\n')}`);
+  } catch (error) {
+    console.error('Student export error:', error);
+    res.status(500).json({ message: 'Unable to export student records' });
+  }
+};
 
 // ---- Student notifications ----
 const listNotifications = handle(async (req) => {
@@ -125,4 +205,4 @@ const saveGateway = handle(async (req) => {
   return { gateway };
 });
 
-module.exports = { bulkInvoice, importStudents, listNotifications, readNotifications, saveGateway, parseCsv };
+module.exports = { bulkInvoice, importStudents, exportStudents, listNotifications, readNotifications, saveGateway, parseCsv };

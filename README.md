@@ -92,6 +92,15 @@ Requests must include the admin/student JWT and the school's `X-Tenant-Slug` hea
 
 No official NUC curriculum dataset is bundled. Schools must review and supply their curriculum; unverified/sample courses are visibly marked for review. The added MongoDB fields are optional for existing legacy records, so no database migration or new environment variables are required. Curriculum courses must be offered and registered through the academic offering workflow, not the legacy direct course-registration endpoint.
 
+## Student data tools
+
+School admins and registrars can download the CSV template, preview student imports, and export student records from the People or Admissions workspace. Imports accept up to 50 rows with `firstName`, `lastName`, `email`, `phone`, `age`, `level`, and `department` columns; `course` is optional. Preview reports row errors and checks existing records and the school's student limit without creating accounts. Importing valid rows creates student accounts and sends temporary credentials by email.
+
+- `POST /api/tools/students/import` with `{ "csv": "...", "preview": true }` validates without writing. Omit `preview` or set it to `false` to import valid rows.
+- `GET /api/tools/students/export` downloads the active school's student list. Export fields exclude passwords and other authentication data; access is limited to admins and registrars.
+
+The school-admin dashboard includes a results-awaiting-approval count, teacher dashboards show assigned courses, and students see recent notifications alongside their academic and fee summaries.
+
 ---
 
 ## Superadmin platform dashboard

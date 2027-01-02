@@ -6,6 +6,7 @@ const tools = require('../controller/school-tools.controller');
 
 router.get('/notifications', isAuthenticated, requireRole('student'), requireTenant, tools.listNotifications);
 router.post('/notifications/read', isAuthenticated, requireRole('student'), requireTenant, tools.readNotifications);
+router.get('/students/export', isAuthenticated, requireRole('admin', 'registrar'), requireTenant, tools.exportStudents);
 router.post('/students/import', isAuthenticated, requireRole('admin', 'registrar'), requireTenant, requireActiveSubscription, tools.importStudents);
 
 const a = require('../controller/assessment.controller');
